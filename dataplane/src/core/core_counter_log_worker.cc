@@ -217,7 +217,8 @@ RETCD MIXIPGW::CoreCounterLogWorker::VirtualCycle(void* arg,uint64_t* cnt){
         auto payload_len = rte_pktmbuf_pkt_len(input_int_[n]);
         //
         if (payload_len != sizeof(counting_t)){
-            return(-1);
+            // only counter worker enqueues to this ring, size mismatch means broken invariant.
+            rte_panic("invalid counting payload length.(%u != %u)\n", (unsigned)payload_len, (unsigned)sizeof(counting_t));
         }
         auto c = (counting_ptr)payload;
 
@@ -227,7 +228,7 @@ RETCD MIXIPGW::CoreCounterLogWorker::VirtualCycle(void* arg,uint64_t* cnt){
             uint32_t used_s5 = 0;
             uint32_t used_sgi= 0;
             // lte
-	    if (c->type == COUNTER_EGRESS){
+            if (c->type == COUNTER_EGRESS){
                 used_sgi = c->items[m].used;
             }else{
                 used_s5 = c->items[m].used;
@@ -276,7 +277,7 @@ RETCD MIXIPGW::CoreCounterLogWorker::VirtualCycle(void* arg,uint64_t* cnt){
                 counter++;
                 transfer_count_ ++;
             }
-	}
+        }
         rte_pktmbuf_free(input_int_[n]);
     }
     if (mysql_query(DBH(dbhandle_),sql.c_str()) != 0){

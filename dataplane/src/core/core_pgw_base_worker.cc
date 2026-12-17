@@ -369,6 +369,9 @@ RETCD MIXIPGW::CorePgwBaseWorker::Cycle(void* arg, uint64_t* cnt){
             itm.sgw_gtpu_ipv4 = pehdr->value[SGW_GTPU_IPV4];
             itm.sgw_gtpu_teid = pehdr->value[SGW_GTPU_TEID];
             itm.pgw_gtpu_ipv4 = pehdr->value[PGW_GTPU_IPV4];
+            // values are copied to itm, mbuf is no longer referenced.
+            // release here, so that invalid warmup(continue) does not leak mbuf.
+            rte_pktmbuf_free(input_warmup_[n]);
 
             if(itm.ue_ipv4 == 0){
                 PGW_LOG(RTE_LOG_ERR,"Invalid warmup: ue_ipv4 is 0x00000000 \n");
@@ -390,7 +393,6 @@ RETCD MIXIPGW::CorePgwBaseWorker::Cycle(void* arg, uint64_t* cnt){
                 PGW_LOG(RTE_LOG_ERR,"Invalid warmup: pgw_gtpu_ipv4 is 0x00000000 \n");
                 continue;
             }
-            rte_pktmbuf_free(input_warmup_[n]);
             //
             nkey  = (type==TYPE::PGW_EGRESS?itm.ue_ipv4:itm.ue_teid);
             if (findtype_){

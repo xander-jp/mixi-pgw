@@ -289,6 +289,8 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
     dcounter = 0;
     counter = 0;
     ringid = 0;
+    // no map is completed yet. (all maps are empty => keep current map position)
+    map_tail = 0;
     // allocate first ring
     auto pring = rte_pktmbuf_alloc(mpool);
     if (unlikely(!pring)) {
@@ -309,6 +311,11 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
                 item[counter].used = (it->second).used;
                 item[counter].used_3g = (it->second).used_3g;
                 item[counter].used_low = (it->second).used_low;
+                // copied to ring => erase immediately.
+                // (must be before any break, otherwise same item is sent again at next timing)
+                it = map_[sort[n]].erase(it);
+                //(it->second) = 0;
+                //++it;
 
                 counter++;
                 dcounter++;
@@ -317,6 +324,8 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
                 if (counter >= TRANSFER_RING_BURST){
                     // ring is full -> transfer
                     SendOrBuffer(arg, pring);
+                    // already sent, no longer owned.
+                    pring = NULL;
                     counter = 0;
                     ringid ++;
                     // use next burst timing.
@@ -336,9 +345,6 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
                     item = &counting->items[0];
                     pring->pkt_len = pring->data_len = sizeof(counting_t);
                 }
-                it = map_[sort[n]].erase(it);
-                //(it->second) = 0;
-                //++it;
                 if (dcounter >= DCOUNTER_LIMIT){
                     skip_next = true;
                     break;
@@ -353,9 +359,8 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
     // remaining => send
     if (counter > 0){
         SendOrBuffer(arg, pring);
-    }
-    // empty operations
-    if (dcounter == 0){
+    }else if (pring){
+        // not sent(empty operations, or allocated as next ring but unused) => release
         rte_pktmbuf_free(pring);
     }
     forward_cycle_ += (rte_rdtsc() - start_time);
