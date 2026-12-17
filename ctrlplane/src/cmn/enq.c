@@ -27,16 +27,19 @@
  @return RETCD  0==success,0!=error
 */
 RETCD pgw_enq(node_ptr pnode, INT order, packet_ptr packet){
+    RETCD ret = OK;
     // ingres ring
     if (order == INGRESS){
         pthread_mutex_lock(&pnode->ingress_queue_mtx);
         if (pnode->ingress_queue_count >= RING_SIZE_MAX){
             // set as error, when ring maximum buffer length was exceeded
-            // TODO: forward number of dropped packets to error aggregation server. 
+            // TODO: forward number of dropped packets to error aggregation server.
             pnode->ingress_queue_drops ++;
             if ((pnode->ingress_queue_drops % 100) == 0){
                 PGW_LOG(PGW_LOG_LEVEL_ERR, "ingress : drop..(%u)\n", (unsigned)pnode->ingress_queue_drops);
             }
+            // not enqueued => error. (callers panic, so that SGW switches to another PGW)
+            ret = ERR;
         }else{
             pnode->ingress_queue_count ++;
             TAILQ_INSERT_TAIL(&pnode->ingress_queue, packet, link);
@@ -51,11 +54,13 @@ RETCD pgw_enq(node_ptr pnode, INT order, packet_ptr packet){
             if ((pnode->egress_queue_drops % 100) == 0){
                 PGW_LOG(PGW_LOG_LEVEL_ERR, "egress : drop..(%u)\n", (unsigned)pnode->egress_queue_drops);
             }
+            // not enqueued => error. (callers panic, so that SGW switches to another PGW)
+            ret = ERR;
         }else{
             pnode->egress_queue_count ++;
             TAILQ_INSERT_TAIL(&pnode->egress_queue, packet, link);
         }
         pthread_mutex_unlock(&pnode->egress_queue_mtx);
     }
-    return(OK);
+    return(ret);
 }

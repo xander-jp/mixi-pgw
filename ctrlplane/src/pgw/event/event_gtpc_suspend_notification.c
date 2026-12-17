@@ -115,6 +115,8 @@ RETCD _accept(gtp_packet_ptr rpckt, node_ptr pnode, struct gtpc_parse_state* cs)
     gtpc_free_packet(&rpckt);
 
     if (success != OK){
+        // response packet is allocated in this function => release here.
+        gtpc_free_packet(&lpckt);
         PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. setup.\n");
         return(ERR);
     }
@@ -162,6 +164,8 @@ RETCD _denied(gtp_packet_ptr rpckt, node_ptr pnode,struct gtpc_parse_state* cs){
     gtpc_free_packet(&rpckt);
 
     if (success != OK){
+        // response packet is allocated in this function => release here.
+        gtpc_free_packet(&lpckt);
         PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. setup.\n");
         return(ERR);
     }

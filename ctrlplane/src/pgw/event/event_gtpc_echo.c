@@ -56,6 +56,8 @@ RETCD event_gtpc_echo_req(handle_ptr pinst, void* ext){
     if (nburst > 0){
         PGW_LOG(PGW_LOG_LEVEL_DBG, "event_gtpc_echo_req..(%p : %p : %u/%d)\n", pnode, (void*)pthread_self(), pnode->index, nburst);
         for(m = 0;m < nburst;m++){
+            // reset every packet. (must not use restart counter of previous packet)
+            restart_counter = (U32)-1;
             pthread_mutex_lock(&__mysql_mutex);
             if (gtpc_header(pkts[m])->type == GTPC_ECHO_REQ){
                 // initialize to 0 count of re-start as received
@@ -180,6 +182,10 @@ void _observer_sgw_peers(node_ptr pnode, U32 ipv4, U32 counter){
         snprintf(sql, sizeof(sql)-1, ECHO_RESTART_UPD_SQL, ip, container.in_counter);
         if (DBPROVIDER_QUERY(pnode->dbhandle, sql) != 0){
             PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
+        }else if (pgw_set_sgw_peer(peers, container.in_ip, container.in_counter, container.in_expire) != OK){
+            // sessions are disconnected => save new counter of the peer ip to cache.
+            // (otherwise, same UPDATE is executed at every echo request from the peer ip)
+            pgw_panic("exception. pgw_set_sgw_peer.");
         }
     }else {
         // match with cache -> no operation.

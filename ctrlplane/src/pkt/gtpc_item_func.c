@@ -138,10 +138,17 @@ RETCD on_gtpc_parse_root(U8 type, U8* data, U16 datalen, gtpc_parse_state_ptr cs
         memcpy(&cs->pco, data, datalen);
 
         // PCO request is exists
-        len = ntohs(cs->pco.head.length) -2;
+        len = ntohs(cs->pco.head.length);
+        // pco octets = item length - 1(pco header), limited to buffer size.
+        size_t pcolen = MIN((len > 1 ? len - 1 : 0), sizeof(cs->pco.pco));
+        // (must not underflow, when item length < 2)
+        len = (len > 2 ? len - 2 : 0);
         for(loop_counter = 0, offset = 0;offset < len && loop_counter < 255;loop_counter++){
             U16 type  = 0;
-            U8  pilen = cs->pco.pco[offset + 2];
+            U8  pilen;
+            // option header(3 octets) must be within pco.
+            if ((offset + 3) > pcolen){ break; }
+            pilen = cs->pco.pco[offset + 2];
             memcpy(&type, &cs->pco.pco[offset], sizeof(type));
 
             // supported only content length is 0.
@@ -156,6 +163,8 @@ RETCD on_gtpc_parse_root(U8 type, U8* data, U16 datalen, gtpc_parse_state_ptr cs
             }
             // IPCP content length must be > 0.
             if (ntohs(type)==GTPC_PCO_IPCP){
+                // ipcp must be within pco.
+                if ((offset + 3 + sizeof(gtpc_pco_ipcp_cfg_t)) > pcolen){ break; }
                 if (gtpc_iterate_pco_ipcp_item((gtpc_pco_ipcp_cfg_ptr)&cs->pco.pco[offset+3], cs) != OK){
                     PGW_LOG(PGW_LOG_LEVEL_ERR, "invalid. iterate pco ipcp.(GTPC_TYPE_PCO)\n");
                     return(OK);

@@ -142,7 +142,14 @@ RETCD gtpc_alloc_packet_from_payload(gtp_packet_ptr* ppkt, U8* payload, U16 len)
     // start parse
     for(cnt = 0; offset < len && cnt < GTPC_CAPABILITY_ITEM_COUNT; cnt ++){
         gtpc_comm_header_ptr pitm = (gtpc_comm_header_ptr)(payload + offset);
-        uint16_t hlen = ntohs(pitm->length) + sizeof(gtpc_comm_header_t);
+        uint16_t hlen;
+        // item header and item body must be within payload. (check before copy)
+        if ((offset + sizeof(gtpc_comm_header_t)) > len ||
+            (offset + sizeof(gtpc_comm_header_t) + ntohs(pitm->length)) > len){
+            PGW_LOG(PGW_LOG_LEVEL_ERR, "malformed item ...(%d, %d)\n", offset, len);
+            break;
+        }
+        hlen = ntohs(pitm->length) + sizeof(gtpc_comm_header_t);
         //
         if (gtpc_append_item((*ppkt), pitm->type, (payload + offset), hlen) != OK){
             break;

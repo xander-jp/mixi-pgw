@@ -201,7 +201,12 @@ RETCD event_gtpu_other_req(handle_ptr pinst, void* ext){
                             gtpu_header(packet)->tid = parse_state.sgw_c_teid;
                             // generate prefix(ipv6) from UE ip
                             ueipv = ntohl(parse_state.ue_ipv_n.s_addr);
-                            if ((ueipv>>24)){ break; }
+                            if ((ueipv>>24)){
+                                // invalid ue ip => drop. (break leaks packets, and remaining burst)
+                                pgw_free_packet(packet);
+                                pgw_free_packet(pkts[m]);
+                                continue;
+                            }
                             ueipv |= (PGW_IP8<<24);
                             ueipv = htonl(ueipv);
                             memcpy(&ipv6[5], &((char*)&ueipv)[1], 3);
