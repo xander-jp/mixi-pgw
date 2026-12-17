@@ -120,10 +120,12 @@ RETCD MIXIPGW::CorePgwIngressTunnelWorker::ModifyPacket(struct rte_mbuf* inpkt){
         memcpy(rte_pktmbuf_mtod(inpkt, char*), eh, sizeof(*eh));
 
         auto ip_cap = rte_pktmbuf_mtod_offset(inpkt, struct ipv4_hdr*, sizeof(ether_hdr));
+        // save gtpu length(host order), before overwritten by bzero(ip_cap overlaps gtpu header).
+        auto gtpu_len = ntohs(gtph->length);
         bzero(ip_cap,sizeof(*ip_cap));
         ip_cap->version_ihl = 0x45;
         ip_cap->type_of_service = 0x00;
-        ip_cap->total_length = htons(gtph->length + sizeof(struct ipv4_hdr));
+        ip_cap->total_length = htons(gtpu_len + sizeof(struct ipv4_hdr));
         ip_cap->packet_id = 0;
         ip_cap->fragment_offset = 0;
         ip_cap->time_to_live = 0xff;
@@ -131,7 +133,7 @@ RETCD MIXIPGW::CorePgwIngressTunnelWorker::ModifyPacket(struct rte_mbuf* inpkt){
         ip_cap->hdr_checksum = 0;
         ip_cap->src_addr = (ipkey&0xffffff00)|(0x0000000a) ;
         ip_cap->dst_addr = htonl(SIXRD_ENCAPPER_ADDR);
-        rte_ipv4_cksum(ip_cap);
+        ip_cap->hdr_checksum = rte_ipv4_cksum(ip_cap);
         udat_->size = (rte_pktmbuf_pkt_len(inpkt) - sizeof(ether_hdr) - sizeof(ipv4_hdr));
     }else{
         auto len = sizeof(struct ipv4_hdr) + sizeof(struct udp_hdr) + sizeof(struct gtpu_hdr);

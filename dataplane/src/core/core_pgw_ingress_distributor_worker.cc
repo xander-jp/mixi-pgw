@@ -118,6 +118,8 @@ RETCD MIXIPGW::CorePgwIngressDistributorWorker::ModifyPacket(struct rte_mbuf* in
             PGW_LOG(RTE_LOG_ERR, "rte_ring_sp_enqueue - find(%p)\n", ring_err_ind_);
             return(1);
         }
+        // enqueued to tap ring, must not forward to tx.
+        return(1);
 #endif
         return(0);
     }
@@ -138,7 +140,8 @@ RETCD MIXIPGW::CorePgwIngressDistributorWorker::ModifyPacket(struct rte_mbuf* in
             PGW_LOG(RTE_LOG_ERR, "rte_ring_sp_enqueue(%p)\n", ring_err_ind_);
             return(1);
         }
-        return(0);
+        // enqueued to tap ring, must not forward to tx.
+        return(1);
     }
 #ifndef __CANNOT_USE_GRE__ 
     // rewrite out-side destination ip address

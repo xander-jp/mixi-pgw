@@ -198,15 +198,15 @@ RETCD MIXIPGW::CoreTapRx::Cycle(void* arg, uint64_t* cnt){
                     // forward or duplicate packet to ingress/egress worker for warm-up.
                     for(auto n = 0;n < egress_ring_count_;n++){
                         auto mi = rte_pktmbuf_alloc(mpool);
+                        if (unlikely(mi == NULL)){
+                            rte_exit(EXIT_FAILURE, "rte_pktmbuf_clone.(%p)\n", mpool);
+                        }
                         rte_memcpy(rte_pktmbuf_mtod(mi, char*), rbf, m->pkt_len);
                         mi->nb_segs = 1;
                         mi->next = NULL;
                         mi->pkt_len = m->pkt_len;
                         mi->data_len = m->pkt_len;
                         mi->packet_type = (RTE_PTYPE_L3_IPV4 | RTE_PTYPE_L4_UDP);
-                        if (unlikely(mi == NULL)){
-                            rte_exit(EXIT_FAILURE, "rte_pktmbuf_clone.(%p)\n", mpool);
-                        }
                         if ((ret = rte_ring_sp_enqueue(ring_tap_egress_[n], mi)) != 0){
                             PGW_LOG(RTE_LOG_ERR, "egress duplicate.(%u).\n", n);
                             rte_pktmbuf_free(mi);
@@ -214,15 +214,15 @@ RETCD MIXIPGW::CoreTapRx::Cycle(void* arg, uint64_t* cnt){
                     }
                     for(auto n = 0;n < ingress_ring_count_;n++){
                         auto mi = rte_pktmbuf_alloc(mpool);
+                        if (unlikely(mi == NULL)){
+                            rte_exit(EXIT_FAILURE, "rte_pktmbuf_clone.(%p)\n", mpool);
+                        }
                         rte_memcpy(rte_pktmbuf_mtod(mi, char*), rbf, m->pkt_len);
                         mi->nb_segs = 1;
                         mi->next = NULL;
                         mi->pkt_len = m->pkt_len;
                         mi->data_len = m->pkt_len;
                         mi->packet_type = (RTE_PTYPE_L3_IPV4 | RTE_PTYPE_L4_UDP);
-                        if (unlikely(mi == NULL)){
-                            rte_exit(EXIT_FAILURE, "rte_pktmbuf_clone.(%p)\n", mpool);
-                        }
                         if ((ret = rte_ring_sp_enqueue(ring_tap_ingress_[n], mi)) != 0){
                             PGW_LOG(RTE_LOG_ERR, "ingress duplicate.(%u).\n", n);
                             rte_pktmbuf_free(mi);

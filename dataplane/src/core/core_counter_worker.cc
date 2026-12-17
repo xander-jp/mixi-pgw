@@ -391,6 +391,8 @@ void MIXIPGW::CoreCounterWorker::ForwardTransfer(void* arg){
 void MIXIPGW::CoreCounterWorker::SendOrBufferPassThrough(void* arg, struct rte_mbuf* mbuf){
     auto curpos = output_cnt_pass_through_;
     if (!ring_pass_through_){
+        // no pass through ring, mbuf is owned here => release.
+        rte_pktmbuf_free(mbuf);
         return;
     }
     // stores into buffer without sending out immediately(< buset size)

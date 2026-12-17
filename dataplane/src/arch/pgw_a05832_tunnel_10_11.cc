@@ -34,7 +34,7 @@ cores.push_back(new CoreCounterLogWorker(55, uri.c_str(), 61));
 
 AddCores(COREID(21),cores);
 
-cores2.push_back(new CoreRx(10, 0, 56, TUNNEL_EGRESS));
+cores2.push_back(new CoreRx(11, 0, 56, TUNNEL_EGRESS));
 cores2.push_back(new CorePgwEgressTunnelWorker(57,uri.c_str(),15843,31,PGW_TUNNEL_IP,PGW_TUNNEL_IP_S,0,0));
 cores2.push_back(new CoreCounterEgressWorker(58));
 cores2.push_back(new CoreTx(10, 59));

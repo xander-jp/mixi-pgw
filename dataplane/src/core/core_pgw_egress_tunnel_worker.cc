@@ -146,11 +146,11 @@ RETCD MIXIPGW::CorePgwEgressTunnelWorker::ModifyPacket(struct rte_mbuf* inpkt){
         //
     }
     // find from lookup table
+    findkey_    = ipkey&0xffffff00;
     udat_->size = (prevlen - sizeof(ether_hdr));
     udat_->teid = findkey_;
     udat_->color= POLICER_COLOR_GREEN;
     udat_->mode = POLICER_MODE_LTE;
-    findkey_    = ipkey&0xffffff00;
     now_        = time(NULL);
     //
     if (Find(findkey_,
