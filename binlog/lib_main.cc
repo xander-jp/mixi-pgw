@@ -1,168 +1,149 @@
 #include "binlog.h"
+
 #include <stdlib.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <errno.h>
 #include <string.h>
+#include <strings.h>
 // stl
-#include <iostream>
-#include <ostream>
-#include <iomanip>
-#include <map>
-#include <sstream>
-#include <algorithm>
+#include <string>
+#include <vector>
+#include <stdexcept>
 
-#include "mysql.h"
-#include "caching_sha2_passwordopt-vars.h"
-#include "libbinlogevents/include/compression/iterator.h"
-#include "sql_common.h"
-#include "binlog.h"
-#include "binlog_event.h"
-#include "rows_event.h"
-#include "sql/log_event.h"
-#include "sql/rpl_record.h"
+// binlog protocol client : trilogy (no mysql sources/libraries are required)
+extern "C" {
+#include "trilogy.h"
+}
 
 #ifndef MIN
     #define MIN(a,b) (a<b?a:b)
 #endif
 
-using namespace binary_log;
-
-// instantiate variable
-ulong opt_server_id_mask = 0;
-char server_version[SERVER_VERSION_LENGTH];
-ulong filter_server_id = 0;
-bool force_opt = false, short_form = false, idempotent_mode = false;
-Sid_map *global_sid_map = nullptr;
-Checkable_rwlock *global_sid_lock = nullptr;
-Gtid_set *gtid_set_included = nullptr;
-Gtid_set *gtid_set_excluded = nullptr;
-
-// instantiate function 
-void error(const char *format, ...) {
-}
-// instantiate class interface
-void Transaction_payload_log_event::print(
-    FILE *,
-    PRINT_EVENT_INFO *info
-) const { }
-
 namespace MIXIBINLOG {
-    // binlog event parser
-    class ParseEvent:
-        protected Rows_log_event,
-        protected Write_rows_event {
-    public:
-        ParseEvent(
-            const char* buf,
-            const Format_description_event* desc,
-            Log_event_type type,
-            Notify* pnotify,
-            void* data
-        ) : type_(type),
-            pnotify_(pnotify),
-            data_(data),
-            Rows_event(buf, desc),
-            Rows_log_event(buf, desc),
-            Write_rows_event(buf, desc)
-        {}
-    public:
-        bool Parse(
-            table_def* td
-        )
-        {
-            const uchar *value = m_rows_buf;
-            size_t length;
-            char txt[256] = {0};
-            uint64_t nval = 0;
-            value += (bitmap_bits_set(&m_cols) + 7) / 8;
+    // binlog event types (same values as mysql binary_log::Log_event_type)
+    enum {
+        ROTATE_EVENT = 4,
+        FORMAT_DESCRIPTION_EVENT = 15,
+        TABLE_MAP_EVENT = 19,
+        WRITE_ROWS_EVENT = 30,
+        UPDATE_ROWS_EVENT = 31,
+        DELETE_ROWS_EVENT = 32,
+        TRANSACTION_PAYLOAD_EVENT = 40
+    };
+    // column types (same values as mysql enum_field_types)
+    enum {
+        COL_TYPE_FLOAT = 4,
+        COL_TYPE_DOUBLE = 5,
+        COL_TYPE_TIMESTAMP = 7,
+        COL_TYPE_LONGLONG = 8,
+        COL_TYPE_VARCHAR = 15,
+        COL_TYPE_BIT = 16,
+        COL_TYPE_TIMESTAMP2 = 17,
+        COL_TYPE_DATETIME2 = 18,
+        COL_TYPE_TIME2 = 19,
+        COL_TYPE_JSON = 245,
+        COL_TYPE_NEWDECIMAL = 246,
+        COL_TYPE_ENUM = 247,
+        COL_TYPE_SET = 248,
+        COL_TYPE_TINY_BLOB = 249,
+        COL_TYPE_MEDIUM_BLOB = 250,
+        COL_TYPE_LONG_BLOB = 251,
+        COL_TYPE_BLOB = 252,
+        COL_TYPE_VAR_STRING = 253,
+        COL_TYPE_STRING = 254,
+        COL_TYPE_GEOMETRY = 255
+    };
+    enum {
+        BINLOG_PACKET_HEADER_LEN = 20,      // response code(1) + common event header(19)
+        BINLOG_RESPONSE_OK = 0x00,
+        ROWS_HEADER_LEN_V2 = 10,
+        TABLE_ID_SHORT_HEADER_LEN = 6,
+        EVENT_BUFFER_LEN = (64*1024)
+    };
 
-            if (!pnotify_) {
-                return(false);
-            }
-            //
-            for (size_t i = 0; i < td->size(); i++) {
-                if (bitmap_is_set(&m_cols, i) == 0) { continue; }
-                // 
-                switch(td->type(i)) {
-                case MYSQL_TYPE_LONGLONG:
-                    // numeric value
-                    length = 8;
-                    nval = *(uint64_t*)value;
-                    pnotify_->OnNotify(type_, i, Notify::TYPE_NUMERIC, (void*)value, 8, data_);
-                    break;
-                case MYSQL_TYPE_TIMESTAMP:
-                case MYSQL_TYPE_TIMESTAMP2:
-                    length = 4 + 1 / 2;
-                    break;
-                case MYSQL_TYPE_VARCHAR:
-                case MYSQL_TYPE_VAR_STRING:
-                    if (td->field_metadata(i) >= 256) {
-                        throw std::runtime_error("not support above 256 bytes(varchar)");
-                    }
-                    length = (*value);
-                    memset(txt, 0, sizeof(txt));
-                    memcpy(txt, value + 1, MIN(sizeof(txt) -1, length));
-                    // string value
-                    length ++;
-                    pnotify_->OnNotify(type_, i, Notify::TYPE_TEXT, txt, strlen(txt), data_);
-                    break;
-                default:
-                    throw std::runtime_error("not support type");
-                    break;
-                }
-                value += length;
-            }
-            if (type_ == UPDATE_ROWS_EVENT) {
-                value += (bitmap_bits_set(&m_cols_ai) + 7) / 8;
-                for (size_t i = 0; i < td->size(); i++) {
-                    if (bitmap_is_set(&m_cols_ai, i) == 0) { continue; }
-                    // 
-                    switch(td->type(i)) {
-                        case MYSQL_TYPE_LONGLONG:
-                            // numeric value
-                            length = 8;
-                            nval = *(uint64_t*)value;
-                            pnotify_->OnNotify(type_, i, Notify::TYPE_NUMERIC, (void*)value, 8, data_);
-                            break;
-                        case MYSQL_TYPE_TIMESTAMP:
-                        case MYSQL_TYPE_TIMESTAMP2:
-                            length = 4 + 1 / 2;
-                            break;
-                        case MYSQL_TYPE_VARCHAR:
-                        case MYSQL_TYPE_VAR_STRING:
-                            if (td->field_metadata(i) >= 256) {
-                                throw std::runtime_error("not support above 256 bytes(varchar)");
-                            }
-                            length = (*value);
-                            memset(txt, 0, sizeof(txt));
-                            memcpy(txt, value + 1, MIN(sizeof(txt) -1, length));
-                            // string value
-                            length ++;
-                            pnotify_->OnNotify(type_, i, Notify::TYPE_TEXT, txt, strlen(txt), data_);
-                            break;
-                        default:
-                            throw std::runtime_error("not support type");
-                            break;
-                    }
-                    value += length;
-                }
-            }
-            return(true);
-        }
-    private:
-        Log_event_type type_;
-        Notify* pnotify_;
-        void* data_;
-    private:
-        Log_event_type get_general_type_code() override {
-            return(type_);
-        }
-        void print(FILE *, PRINT_EVENT_INFO *) const override {
-            // noop
-        }
-    };  // class ParseEvent
+    // event data, and read offset
+    typedef struct event_data {
+        const uint8_t*  data;
+        size_t          len;
+        size_t          offset;
+    } event_data_t;
 
+    // table map event
+    typedef struct table_map_event {
+        bool                    valid;
+        std::string             tblname;
+        std::vector<uint8_t>    column_types;
+        std::vector<uint16_t>   column_metadata;
+    } table_map_event_t;
+
+    // address of current offset, and increment offset.
+    // (throw when the event is shorter than expected)
+    static inline const uint8_t* incr_addr(event_data_t* ev, size_t len) {
+        if ((ev->len - ev->offset) < len) {
+            throw std::runtime_error("malformed binlog event");
+        }
+        const uint8_t* ret = ev->data + ev->offset;
+        ev->offset += len;
+        return(ret);
+    }
+    // little endian unsigned integer
+    static inline uint64_t int_incr_addr(event_data_t* ev, size_t len) {
+        const uint8_t* p = incr_addr(ev, len);
+        uint64_t ret = 0;
+        for (size_t n = 0; n < len; n++) {
+            ret |= ((uint64_t)p[n]) << (8 * n);
+        }
+        return(ret);
+    }
+    // packed integer
+    static inline uint64_t packed_int_incr_addr(event_data_t* ev) {
+        const uint8_t fsb = *incr_addr(ev, 1);
+        if (fsb < 251) { return(fsb); }
+        if (fsb == 252) { return(int_incr_addr(ev, 2)); }
+        if (fsb == 253) { return(int_incr_addr(ev, 3)); }
+        if (fsb == 254) { return(int_incr_addr(ev, 8)); }
+        throw std::runtime_error("malformed binlog event(packed integer)");
+    }
+    // count of bits in column bitmap
+    static inline size_t bitmap_bits_set(const uint8_t* bitmap, size_t width) {
+        size_t ret = 0;
+        for (size_t n = 0; n < width; n++) {
+            if (bitmap[n / 8] & (1 << (n & 7))) { ret ++; }
+        }
+        return(ret);
+    }
+    static inline bool bitmap_is_set(const uint8_t* bitmap, size_t n) {
+        return((bitmap[n / 8] & (1 << (n & 7))) != 0);
+    }
+    // size of metadata by column type, in table map event
+    static inline size_t metadata_len(uint8_t type) {
+        switch(type) {
+        case COL_TYPE_FLOAT:
+        case COL_TYPE_DOUBLE:
+        case COL_TYPE_TIMESTAMP2:
+        case COL_TYPE_DATETIME2:
+        case COL_TYPE_TIME2:
+        case COL_TYPE_JSON:
+        case COL_TYPE_TINY_BLOB:
+        case COL_TYPE_MEDIUM_BLOB:
+        case COL_TYPE_LONG_BLOB:
+        case COL_TYPE_BLOB:
+        case COL_TYPE_GEOMETRY:
+            return(1);
+        case COL_TYPE_VARCHAR:
+        case COL_TYPE_BIT:
+        case COL_TYPE_NEWDECIMAL:
+        case COL_TYPE_ENUM:
+        case COL_TYPE_SET:
+        case COL_TYPE_VAR_STRING:
+        case COL_TYPE_STRING:
+            return(2);
+        default:
+            return(0);
+        }
+    }
 };// namespace MIXIBINLOG
-
 //
 namespace MIXIBINLOG {
     //
@@ -190,11 +171,21 @@ namespace MIXIBINLOG {
         );
         int DisConnect(void);
     private:
-        MYSQL* conn_;
-        MYSQL_RPL rpl_;
-        const Format_description_event* des_ev_;
-        Table_map_log_event* tbl_ev_;
+        // receive 1 event(blocking)
+        void Receive(trilogy_binlog_event_t* binlog_event, event_data_t* ev);
+        size_t PostHeaderLen(int type) const;
+        void ParseFormatDescription(event_data_t* ev);
+        void ParseTableMap(event_data_t* ev);
+        void ParseRows(int type, event_data_t* ev, Notify* pnotify, void* data);
+        void ParseRowImage(int type, event_data_t* ev, const uint8_t* cols, size_t width, Notify* pnotify, void* data);
+    private:
+        trilogy_conn_t conn_;
+        bool connected_;
+        bool des_ev_;
+        std::vector<uint8_t> post_header_len_;
+        table_map_event_t tbl_ev_;
         std::string table_;
+        std::vector<uint8_t> buffer_;
     };
 };
 // interface implement.
@@ -242,10 +233,10 @@ MIXIBINLOG::EventImpl::EventImpl(
     const char* binlogfile,
     unsigned long long binlogpos
 ):
-    conn_(NULL),
-    des_ev_(NULL),
-    tbl_ev_(NULL)
+    connected_(false),
+    des_ev_(false)
 {
+    tbl_ev_.valid = false;
     Connect(
         table,
         host,
@@ -271,48 +262,50 @@ MIXIBINLOG::EventImpl::Connect(
     unsigned long long binlogpos
 )
 {
+    static const char sql[] = "SET @master_binlog_checksum='NONE', @source_binlog_checksum = 'NONE'";
+    trilogy_sockopt_t opt;
+    uint64_t column_count = 0;
+    std::string file(binlogfile?binlogfile:"");
+    std::vector<uint8_t> req;
+    int err;
+
     table_ = table?table:"";
-    conn_ = mysql_init(NULL);
-    mysql_options(conn_, MYSQL_OPT_CONNECT_ATTR_RESET, nullptr);
-    mysql_options4(conn_, MYSQL_OPT_CONNECT_ATTR_ADD, "program_name", "mixi-pgw-mod-radius");
-    mysql_options4(conn_, MYSQL_OPT_CONNECT_ATTR_ADD, "_client_role", "binary_log_listener");
-    set_server_public_key(conn_);
-    set_get_server_public_key_option(conn_);
-
-    // connect to server.
-    if (!mysql_real_connect(
-            conn_,
-            host, 
-            user,
-            pwd,
-            NULL,
-            3306,
-            NULL,
-            0))
-    {
-        throw std::runtime_error("failed. mysql_real_connect");
-    }
-    
-    if(mysql_query(conn_, "SET @master_binlog_checksum='NONE', @source_binlog_checksum = 'NONE'")) {
-        throw std::runtime_error("mysql_query master_binlog_checksum NONE");
-    }
-    if (!conn_->methods) {
-        throw std::runtime_error("cli->methods is NULL");
-    }
-
-    rpl_.file_name_length = 0;
-    rpl_.file_name = binlogfile;
-    rpl_.start_position = binlogpos;
-    rpl_.server_id = 1;
-    rpl_.flags = MYSQL_RPL_SKIP_HEARTBEAT;
-    rpl_.gtid_set_encoded_size = 0;
-    rpl_.fix_gtid_set = NULL;
-    rpl_.gtid_set_arg = NULL;
-    rpl_.size = 0;
-    rpl_.buffer = NULL;
+    buffer_.resize(EVENT_BUFFER_LEN);
     //
-    if (mysql_binlog_open(conn_, &rpl_)) {
-        throw std::runtime_error("mysql_binlog_open");
+    if (trilogy_init(&conn_) < 0) {
+        throw std::runtime_error("failed. trilogy_init");
+    }
+    connected_ = true;
+    // connect to server.
+    // (without ssl : the user must be identified with mysql_native_password)
+    memset(&opt, 0, sizeof(opt));
+    opt.hostname = (char*)host;
+    opt.port = 3306;
+    opt.username = (char*)user;
+    opt.password = (char*)pwd;
+    opt.password_len = pwd?strlen(pwd):0;
+    if (trilogy_connect(&conn_, &opt) < 0) {
+        throw std::runtime_error("failed. trilogy_connect");
+    }
+    if (trilogy_query(&conn_, sql, strlen(sql), &column_count) < 0) {
+        throw std::runtime_error("trilogy_query master_binlog_checksum NONE");
+    }
+    // binlog dump request : position(4), flags(2), server id(4), file name
+    const uint32_t position = (uint32_t)binlogpos;
+    const uint16_t flags = 0;
+    const uint32_t server_id = 1;
+    for (size_t n = 0; n < sizeof(position); n++) { req.push_back((uint8_t)(position >> (8 * n))); }
+    for (size_t n = 0; n < sizeof(flags); n++) { req.push_back((uint8_t)(flags >> (8 * n))); }
+    for (size_t n = 0; n < sizeof(server_id); n++) { req.push_back((uint8_t)(server_id >> (8 * n))); }
+    req.insert(req.end(), file.begin(), file.end());
+    //
+    err = trilogy_binlog_dump(&conn_, (const char*)req.data(), req.size());
+    while (err == TRILOGY_AGAIN) {
+        if ((err = trilogy_sock_wait_write(conn_.socket)) < 0) { break; }
+        err = trilogy_flush_writes(&conn_);
+    }
+    if (err < 0) {
+        throw std::runtime_error("trilogy_binlog_dump");
     }
     return(0);
 }
@@ -320,10 +313,216 @@ MIXIBINLOG::EventImpl::Connect(
 int
 MIXIBINLOG::EventImpl::DisConnect(void)
 {
-    if (conn_) {
-        mysql_close(conn_);
+    if (connected_) {
+        trilogy_free(&conn_);
     }
+    connected_ = false;
     return(0);
+}
+// receive 1 event(blocking)
+void
+MIXIBINLOG::EventImpl::Receive(
+    trilogy_binlog_event_t* binlog_event,
+    event_data_t* ev
+)
+{
+    int err;
+    memset(binlog_event, 0, sizeof(*binlog_event));
+    binlog_event->data = buffer_.data();
+    binlog_event->data_len = buffer_.size();
+    //
+    while ((err = trilogy_binlog_dump_recv(&conn_, binlog_event)) == TRILOGY_AGAIN) {
+        if ((err = trilogy_sock_wait_read(conn_.socket)) < 0) { break; }
+    }
+    const size_t packet_len = conn_.packet_buffer.len;
+    if (err == TRILOGY_EXTRA_DATA_IN_PACKET) {
+        // event is larger than buffer => parse same packet again with extended buffer.
+        buffer_.resize(packet_len);
+        binlog_event->data = buffer_.data();
+        binlog_event->data_len = buffer_.size();
+        err = trilogy_parse_binlog_event_packet(conn_.packet_buffer.buff, packet_len, binlog_event);
+    } else if (err == TRILOGY_ERR &&
+        packet_len == BINLOG_PACKET_HEADER_LEN &&
+        conn_.packet_buffer.buff[0] == BINLOG_RESPONSE_OK) {
+        // event without data(header only)
+        binlog_event->event_type = conn_.packet_buffer.buff[5];
+        err = TRILOGY_OK;
+    }
+    if (err < 0) {
+        throw std::runtime_error(std::string("trilogy_binlog_dump_recv : ") + trilogy_error(err));
+    }
+    if (binlog_event->response_code != BINLOG_RESPONSE_OK) {
+        throw std::runtime_error("trilogy_binlog_dump_recv : error response from server");
+    }
+    ev->data = binlog_event->data;
+    ev->len = (packet_len - BINLOG_PACKET_HEADER_LEN);
+    ev->offset = 0;
+}
+//
+size_t
+MIXIBINLOG::EventImpl::PostHeaderLen(
+    int type
+) const
+{
+    if (type < 1 || (size_t)type > post_header_len_.size()) {
+        throw std::runtime_error("malformed binlog event(post header length)");
+    }
+    return(post_header_len_[type - 1]);
+}
+// format description event
+void
+MIXIBINLOG::EventImpl::ParseFormatDescription(
+    event_data_t* ev
+)
+{
+    /*
+    +=====================================+
+    | event  | binlog_version   19 : 2    | = 4
+    | data   +----------------------------+
+    |        | server_version   21 : 50   |
+    |        +----------------------------+
+    |        | create_timestamp 71 : 4    |
+    |        +----------------------------+
+    |        | header_length    75 : 1    |
+    |        +----------------------------+
+    |        | post-header      76 : n    | = array of n bytes, one byte
+    |        | lengths for all            |   per event type that the
+    |        | event types                |   server knows about
+    +=====================================+
+    */
+    incr_addr(ev, 2 + 50 + 4 + 1);
+    const size_t remain = (ev->len - ev->offset);
+    const uint8_t* post_header_len = incr_addr(ev, remain);
+    post_header_len_.assign(post_header_len, post_header_len + remain);
+    des_ev_ = true;
+}
+// table map event
+void
+MIXIBINLOG::EventImpl::ParseTableMap(
+    event_data_t* ev
+)
+{
+    table_map_event_t tbl;
+    tbl.valid = false;
+    // table id, flags
+    incr_addr(ev, PostHeaderLen(TABLE_MAP_EVENT) == TABLE_ID_SHORT_HEADER_LEN?4:6);
+    incr_addr(ev, 2);
+    // database name, table name (null terminated)
+    const size_t dbname_len = (size_t)int_incr_addr(ev, 1);
+    incr_addr(ev, dbname_len + 1);
+    const size_t tblname_len = (size_t)int_incr_addr(ev, 1);
+    const uint8_t* tblname = incr_addr(ev, tblname_len + 1);
+    tbl.tblname.assign((const char*)tblname, tblname_len);
+    // column types
+    const size_t column_count = (size_t)packed_int_incr_addr(ev);
+    const uint8_t* column_types = incr_addr(ev, column_count);
+    tbl.column_types.assign(column_types, column_types + column_count);
+    // metadata of columns
+    event_data_t meta;
+    meta.len = (size_t)packed_int_incr_addr(ev);
+    meta.data = incr_addr(ev, meta.len);
+    meta.offset = 0;
+    for (size_t n = 0; n < column_count; n++) {
+        tbl.column_metadata.push_back((uint16_t)int_incr_addr(&meta, metadata_len(tbl.column_types[n])));
+    }
+    tbl.valid = true;
+    tbl_ev_ = tbl;
+}
+// 1 row image : null bitmap, values of columns
+void
+MIXIBINLOG::EventImpl::ParseRowImage(
+    int type,
+    event_data_t* ev,
+    const uint8_t* cols,
+    size_t width,
+    Notify* pnotify,
+    void* data
+)
+{
+    char txt[256] = {0};
+    size_t length;
+    size_t present = 0;
+    const uint8_t* nulls = incr_addr(ev, (bitmap_bits_set(cols, width) + 7) / 8);
+    //
+    for (size_t i = 0; i < tbl_ev_.column_types.size(); i++) {
+        if (i >= width || !bitmap_is_set(cols, i)) { continue; }
+        // null column has no value in row image.
+        if (bitmap_is_set(nulls, present++)) { continue; }
+        //
+        switch(tbl_ev_.column_types[i]) {
+        case COL_TYPE_LONGLONG:
+            // numeric value
+            pnotify->OnNotify(type, i, Notify::TYPE_NUMERIC, (void*)incr_addr(ev, 8), 8, data);
+            break;
+        case COL_TYPE_TIMESTAMP:
+            incr_addr(ev, 4);
+            break;
+        case COL_TYPE_TIMESTAMP2:
+            // seconds(4) + fractional seconds by metadata
+            incr_addr(ev, 4 + (tbl_ev_.column_metadata[i] + 1) / 2);
+            break;
+        case COL_TYPE_VARCHAR:
+        case COL_TYPE_VAR_STRING:
+            if (tbl_ev_.column_metadata[i] >= 256) {
+                throw std::runtime_error("not support above 256 bytes(varchar)");
+            }
+            length = (size_t)int_incr_addr(ev, 1);
+            memset(txt, 0, sizeof(txt));
+            memcpy(txt, incr_addr(ev, length), MIN(sizeof(txt) -1, length));
+            // string value
+            pnotify->OnNotify(type, i, Notify::TYPE_TEXT, txt, strlen(txt), data);
+            break;
+        default:
+            throw std::runtime_error("not support type");
+            break;
+        }
+    }
+}
+// rows event(write, update, delete)
+void
+MIXIBINLOG::EventImpl::ParseRows(
+    int type,
+    event_data_t* ev,
+    Notify* pnotify,
+    void* data
+)
+{
+    /*
+    +-------------------------------------------------------+
+    | Event Type | Cols_before_image | Cols_after_image     |
+    +-------------------------------------------------------+
+    |  DELETE    |   Deleted row     |    NULL              |
+    |  INSERT    |   NULL            |    Inserted row      |
+    |  UPDATE    |   Old     row     |    Updated row       |
+    +-------------------------------------------------------+
+    */
+    const size_t post_header_len = PostHeaderLen(type);
+    const uint8_t* cols_ai = NULL;
+    // table id, flags
+    incr_addr(ev, post_header_len == TABLE_ID_SHORT_HEADER_LEN?4:6);
+    incr_addr(ev, 2);
+    // extra data
+    if (post_header_len == ROWS_HEADER_LEN_V2) {
+        const size_t extra_len = (size_t)int_incr_addr(ev, 2);
+        if (extra_len < 2) {
+            throw std::runtime_error("malformed binlog event(rows extra data)");
+        }
+        incr_addr(ev, extra_len - 2);
+    }
+    // columns bitmap
+    const size_t width = (size_t)packed_int_incr_addr(ev);
+    const uint8_t* cols = incr_addr(ev, (width + 7) / 8);
+    if (type == UPDATE_ROWS_EVENT) {
+        cols_ai = incr_addr(ev, (width + 7) / 8);
+    }
+    if (!pnotify || ev->offset >= ev->len) {
+        return;
+    }
+    // first row
+    ParseRowImage(type, ev, cols, width, pnotify, data);
+    if (type == UPDATE_ROWS_EVENT) {
+        ParseRowImage(type, ev, cols_ai, width, pnotify, data);
+    }
 }
 //
 int
@@ -332,14 +531,10 @@ MIXIBINLOG::EventImpl::Read(
     void* data
 )
 {
-    if (mysql_binlog_fetch(conn_, &rpl_)) {
-        throw std::runtime_error("mysql_binlog_fetch");
-    } else if (rpl_.size == 0) {
-        throw std::runtime_error("mysql_binlog_fetch rpl.size == 0");
-    }
-    Log_event_type type = (Log_event_type)rpl_.buffer[1 + EVENT_TYPE_OFFSET];
-    const char* ev = (const char*)(rpl_.buffer + 1);
-
+    trilogy_binlog_event_t binlog_event;
+    event_data_t ev;
+    Receive(&binlog_event, &ev);
+    const int type = binlog_event.event_type;
     // processing by event type
     switch(type){
         case ROTATE_EVENT:
@@ -347,8 +542,7 @@ MIXIBINLOG::EventImpl::Read(
             break;
         case FORMAT_DESCRIPTION_EVENT:
             printf("FORMAT_DESCRIPTION_EVENT\n");
-            if (des_ev_) { delete des_ev_; }
-            des_ev_ = new Format_description_event(ev, des_ev_);
+            ParseFormatDescription(&ev);
             break;
         case TRANSACTION_PAYLOAD_EVENT:
             printf("TRANSACTION_PAYLOAD_EVENT\n");
@@ -357,10 +551,9 @@ MIXIBINLOG::EventImpl::Read(
             printf("TABLE_MAP_EVENT\n");
             if (des_ev_)
             {
-                if (tbl_ev_) { delete tbl_ev_; }
-                tbl_ev_ = new Table_map_log_event(ev, des_ev_); 
+                ParseTableMap(&ev);
                 // target table
-                if (strncasecmp(table_.c_str(), tbl_ev_->m_tblnam.c_str(), strlen(table_.c_str()))== 0){
+                if (strncasecmp(table_.c_str(), tbl_ev_.tblname.c_str(), strlen(table_.c_str()))== 0){
                     printf("target >> %s\n", table_.c_str());
                 }
             }
@@ -368,10 +561,9 @@ MIXIBINLOG::EventImpl::Read(
         case WRITE_ROWS_EVENT:
         case UPDATE_ROWS_EVENT:
         case DELETE_ROWS_EVENT:
-            if (tbl_ev_)
+            if (tbl_ev_.valid)
             {
-                ParseEvent pe(ev, des_ev_, type, pnotify, data);
-                pe.Parse(tbl_ev_->create_table_def());
+                ParseRows(type, &ev, pnotify, data);
             }
             break;
         default:

@@ -16,9 +16,33 @@
 
 binlog-read is sample implementation about binlog slave application(mysql)
 
-+ Use mysql 8.x libraries
++ Use [trilogy](https://github.com/xander-jp/trilogy) (with binlog patch) for binlog protocol
++ mysql sources and mysql client libraries are not required
 
 > Please use at your own risk.
+
+## dependency
+
+Clone patched trilogy into `deps/trilogy`.
+
+```
+├── deps
+│   └── trilogy
+```
+
+```
+mkdir -p ./deps
+cd ./deps
+git clone git@github.com:xander-jp/trilogy.git
+```
+
++ openssl is required (used by trilogy)
++ connection is without ssl, so that replication user must be identified with `mysql_native_password`
+
+```
+mysql> CREATE USER 'repl'@'%' IDENTIFIED WITH mysql_native_password BY '...';
+mysql> GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'repl'@'%';
+```
 
 
 ## database setup
@@ -91,6 +115,9 @@ cmake ../cmake/lib/
 make
 sudo make install
 ```
+
++ `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
++ `-DOPENSSL_DIR=...` : path of openssl (default: `/usr/local/opt/openssl/`)
 
 ### sample module
 
