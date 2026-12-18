@@ -16,7 +16,6 @@
 ******************************************************************************/
 
 #include "pgw_ext.h"
-#include <mysql.h>
 
 extern pthread_mutex_t  pgw_memory_alloc_count_mtx;
 extern pthread_mutex_t  pgw_memory_free_count_mtx;
@@ -36,7 +35,6 @@ RETCD pgw_create_instance(INT type, handle_ptr *ppinst){
 
     if (singleton == 0){
         evthread_use_pthreads();
-        mysql_library_init(0,0,0);
         singleton ++;
     }
     (*ppinst) = (handle_ptr)malloc(sizeof(handle_t) + (sizeof(server_t) * 2));

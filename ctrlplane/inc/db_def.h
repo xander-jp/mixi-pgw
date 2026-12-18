@@ -19,28 +19,28 @@
 #define MIXI_PGW_DB_DEF_H
 
 #include "pgw_def.h"
-#include <mysql.h>
 #include <sqlite3.h>
+#ifndef __USESQLITE3_ON_TEST__
+#ifdef __cplusplus
+extern "C" {
+#endif
+#include "trilogy.h"
+#ifdef __cplusplus
+}
+#endif
+#endif /* __USESQLITE3_ON_TEST__ */
 
 
 #define MYSQL_MAXBIND           (64)
 #define MYSQL_MAXCOLLEN         (128)
+// mysql protocol column type : bind parameter (mysql client headers are not used)
+#define MYSQL_TYPE_LONGLONG     (8)
+// mysql client compatible error number : connection lost
+#define MYSQL_ERRNO_GONE_AWAY   (2006)
+// mysql client compatible option : reconnect (always enabled in trilogy driver)
+#define MYSQL_OPT_RECONNECT     (20)
 
 #pragma pack(push,4)
-
-/*! @struct dbbind
-    @brief
-    database access: columns\n
-    \n
-*/
-typedef struct dbbind{
-    MYSQL_BIND  bind[MYSQL_MAXBIND];
-    char        data[MYSQL_MAXBIND][MYSQL_MAXCOLLEN];
-    unsigned long length[MYSQL_MAXBIND];
-    bool        errn[MYSQL_MAXBIND];
-    bool        null[MYSQL_MAXBIND];
-}dbbind_t,*dbbind_ptr;
-
 
 /*! @struct colmn
     @brief
@@ -197,17 +197,70 @@ typedef struct __sqlite3_container{
 }__sqlite3_container_t,*__sqlite3_container_ptr;
 
 
+#ifndef __USESQLITE3_ON_TEST__
+/*! @struct __trilogy_st
+    @brief
+    mysql_c_connector compatible\n
+    trilogy handle\n
+    \n
+*/
+typedef struct __trilogy_st{
+    trilogy_conn_t  conn;
+    int         connected;
+    // connection parameters, for reconnect
+    char*       host;
+    char*       user;
+    char*       pswd;
+    char*       inst;
+    unsigned    port;
+    // last error
+    unsigned    errn;
+    char        errmsg[256];
+}__TRILOGY_ST,*__TRILOGY_ST_PTR;
+
+/*! @struct __trilogy_st_stmt
+    @brief
+    mysql_c_connector compatible\n
+    trilogy - statement handle\n
+    (not a server side prepared statement, parameters are embedded into sql)\n
+*/
+typedef struct __trilogy_st_stmt{
+    __TRILOGY_ST_PTR dbh;
+    char*       sql;        // sql with '?'
+    char*       bound;      // sql after bind parameters
+}__TRILOGY_ST_STMT,*__TRILOGY_ST_STMT_PTR;
+
+/*! @struct __trilogy_bind
+    @brief
+    mysql_c_connector compatible\n
+    trilogy - bind parameters handle\n
+    \n
+*/
+typedef struct __trilogy_bind{
+    int     buffer_type;
+    void*   buffer;
+    int     is_null;
+}__TRILOGY_BIND;
+
+/*! @struct __trilogy_st_bind
+    @brief
+    mysql_c_connector compatible\n
+    trilogy - bind parameters handle array\n
+    \n
+*/
+typedef struct __trilogy_st_bind{
+    __TRILOGY_BIND  bind[MYSQL_MAXBIND];
+}__TRILOGY_ST_BIND,*__TRILOGY_ST_BIND_PTR;
+#endif /* __USESQLITE3_ON_TEST__ */
+
 /*! @name dbdriver exchange */
 /* @{ */
 #ifndef __USESQLITE3_ON_TEST__
-#define DBPROVIDER_HANDLE       MYSQL*
-#define DBPROVIDER_RES_HANDLE   MYSQL_RES*
-#define DBPROVIDER_ROW_HANDLE   MYSQL_ROW*
-#define DBPROVIDER_STMT_HANDLE  MYSQL_STMT*
-#define DBPROVIDER_ST_BIND_I    dbbind_t
-#define DBPROVIDER_STBIND       dbbind_ptr
-#define DBPROVIDER_BIND         MYSQL_BIND
-
+#define DBPROVIDER_HANDLE       __TRILOGY_ST_PTR
+#define DBPROVIDER_STMT_HANDLE  __TRILOGY_ST_STMT_PTR
+#define DBPROVIDER_ST_BIND_I    __TRILOGY_ST_BIND
+#define DBPROVIDER_STBIND       __TRILOGY_ST_BIND_PTR
+#define DBPROVIDER_BIND         __TRILOGY_BIND
 #else
 #define DBPROVIDER_HANDLE       __SQLITE3_ST_PTR
 #define DBPROVIDER_STMT_HANDLE  __SQLITE3_ST_STMT_PTR

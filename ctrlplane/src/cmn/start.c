@@ -19,7 +19,6 @@
 #include "node_ext.h"
 #include "gtpc_ext.h"
 #include "gtpu_ext.h"
-#include <mysql.h>
 
 static RETCD __start_udp_server(server_ptr);
 static void* __udp_server_thread(void* arg);

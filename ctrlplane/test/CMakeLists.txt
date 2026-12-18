@@ -64,8 +64,6 @@ SET(SOURCE_FILES
         ../src/cmn/free_packet.c
         ../src/cmn/alloc_packet.c
         ../src/cmn/sgw_peers.c
-        ../src/db/mysql_execute.c
-        ../src/db/mysql_bind_init.c
         ../src/db/parse_sql.c
         ../src/pkt/gtpc_validate_header.c
         ../src/pkt/gtpc_header.c
@@ -174,7 +172,6 @@ SET(GTPC_V1_TEST_SOURCE_FILES
 
 ADD_EXECUTABLE(t_basic ${BASIC_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_basic pthread)
-TARGET_LINK_LIBRARIES(t_basic mysqlclient)
 TARGET_LINK_LIBRARIES(t_basic event)
 TARGET_LINK_LIBRARIES(t_basic event_pthreads)
 TARGET_LINK_LIBRARIES(t_basic gtest)
@@ -191,7 +188,6 @@ endif()
 
 ADD_EXECUTABLE(t_gtpcparse ${GTPCPARSE_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_gtpcparse pthread)
-TARGET_LINK_LIBRARIES(t_gtpcparse mysqlclient)
 TARGET_LINK_LIBRARIES(t_gtpcparse event)
 TARGET_LINK_LIBRARIES(t_gtpcparse event_pthreads)
 TARGET_LINK_LIBRARIES(t_gtpcparse gtest)
@@ -208,7 +204,6 @@ endif()
 
 ADD_EXECUTABLE(t_event ${EVENT_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_event pthread)
-TARGET_LINK_LIBRARIES(t_event mysqlclient)
 TARGET_LINK_LIBRARIES(t_event event)
 TARGET_LINK_LIBRARIES(t_event event_pthreads)
 TARGET_LINK_LIBRARIES(t_event gtest)
@@ -225,7 +220,6 @@ endif()
 
 ADD_EXECUTABLE(t_fix_any ${FIX_ANY_TEST_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_fix_any pthread)
-TARGET_LINK_LIBRARIES(t_fix_any mysqlclient)
 TARGET_LINK_LIBRARIES(t_fix_any event)
 TARGET_LINK_LIBRARIES(t_fix_any event_pthreads)
 TARGET_LINK_LIBRARIES(t_fix_any gtest)
@@ -242,7 +236,6 @@ endif()
 
 ADD_EXECUTABLE(t_gtpcv1 ${GTPC_V1_TEST_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_gtpcv1 pthread)
-TARGET_LINK_LIBRARIES(t_gtpcv1 mysqlclient)
 TARGET_LINK_LIBRARIES(t_gtpcv1 event)
 TARGET_LINK_LIBRARIES(t_gtpcv1 event_pthreads)
 TARGET_LINK_LIBRARIES(t_gtpcv1 gtest)

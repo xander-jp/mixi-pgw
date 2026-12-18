@@ -19,7 +19,6 @@
 #include "pgw_ext.h"
 #include "gtpc_ext.h"
 #include "db_ext.h"
-#include <mysql.h>
 /**
  node thread.\n
  *******************************************************************************

@@ -80,7 +80,7 @@ RETCD event_tx(handle_ptr pinst, void* ext){
                                  inet_ntoa(pkts[m]->saddr.sin_addr),
                                  ntohs(pkts[m]->saddr.sin_port),
                                  pnode->handle->server_gtpc->server_id);
-                        if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
+                        if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
                             PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
                         }
                     }

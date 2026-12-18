@@ -18,7 +18,6 @@
 #include "node_ext.h"
 #include "pgw_ext.h"
 #include "gtpc_ext.h"
-#include <mysql.h>
 
 /**
  start parallel nodes thread func.\n

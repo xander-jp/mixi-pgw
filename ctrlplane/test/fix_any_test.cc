@@ -152,7 +152,7 @@ TEST(IntegrationTestBugfix, ModifyBeare){
     // comfirm ebi in database
     char sql[1024] = {0};
     U32  rec_isexists = 0;
-    dbbind_t    bind;
+    DBPROVIDER_ST_BIND_I    bind;
     snprintf(sql, sizeof(sql) -1 ,"SELECT rat,ebi FROM tunnel WHERE msisdn=819099999999");
     auto dbh = DBPROVIDER_INIT(NULL);
     EXPECT_EQ(dbh==NULL,false);

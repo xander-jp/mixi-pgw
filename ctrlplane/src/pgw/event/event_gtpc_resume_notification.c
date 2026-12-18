@@ -80,7 +80,7 @@ RETCD event_gtpc_resume_notification_req(packet_ptr pckt, void* ext){
     snprintf(sql, sizeof(sql)-1, RESUME_NOTIFY_UPD_SQL, imsi_num);
     //
     pthread_mutex_lock(&__mysql_mutex);
-    if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
+    if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
         pthread_mutex_unlock(&__mysql_mutex);
         return(_denied(parsed_pkt, pnode, &parse_state));
     }

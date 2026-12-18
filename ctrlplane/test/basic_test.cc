@@ -7,7 +7,6 @@
 #include <typeinfo>
 #include <string>
 #include <map>
-#include <mysql/mysql.h>
 
 #define _TESTDB    ("test_event")
 #include "test_cmn_inc.inl"
@@ -298,7 +297,7 @@ TEST(MemoryLeakTest, IsLeakMemory){
 
 static RETCD on_rec__(U32 counter, U32 clmncnt, colmn_ptr col, record_ptr rec, void* udat);
 TEST(DatabaseOperationTest, Select){
-    my_bool     reconnect = 1;
+    char        reconnect = 1;
 
     DBPROVIDER_THREAD_INIT();
     auto dbh = DBPROVIDER_INIT(NULL);

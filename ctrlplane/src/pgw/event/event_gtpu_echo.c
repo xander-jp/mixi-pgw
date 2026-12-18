@@ -70,7 +70,7 @@ RETCD event_gtpu_echo_req(handle_ptr pinst, void* ext){
                          pnode->handle->server_gtpc->server_id);
 
                 pthread_mutex_lock(&__mysql_mutex);
-                if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
+                if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
                     PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
                 }
                 pthread_mutex_unlock(&__mysql_mutex);

@@ -76,7 +76,7 @@ RETCD event_gtpc_suspend_notification_req(packet_ptr pckt, void* ext){
     snprintf(sql, sizeof(sql)-1, SUSPEND_NOTIFY_UPD_SQL, parse_state.gtph_teid);
     //
     pthread_mutex_lock(&__mysql_mutex);
-    if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
+    if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
         pthread_mutex_unlock(&__mysql_mutex);
         return(_denied(parsed_pkt, pnode, &parse_state));
     }

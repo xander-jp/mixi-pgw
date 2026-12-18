@@ -23,28 +23,7 @@
 extern "C" {
 #endif
 
-/**
- mysql SQL call + records reference\n
- *******************************************************************************
- \n
- *******************************************************************************
- @parma[in]   stmt      mysql statement
- @param[in]   bind      mysql bind
- @parma[in]   callback  every record / callback
- @param[in]   userdata  user data on callback
- @return int  0==OK,0!=error
-*/
-RETCD pgw_mysql_execute(MYSQL_STMT* stmt, MYSQL_BIND* bind, on_event_mysql_execute callback, void* userdata);
 
-/**
- mysql initialize bind parameters\n
- *******************************************************************************
- \n
- *******************************************************************************
- @param[in]   bind      mysql bind
- @return int  0==OK,0!=error
-*/
-RETCD pgw_mysql_bind_init(dbbind_ptr bind);
 
 /**
  sql parser\n
@@ -62,29 +41,52 @@ RETCD pgw_parse_sql(const char* sql, sqlparse_ptr parsed, unsigned count);
  for local testing, change to sqlite3\n
 */
 #ifndef __USESQLITE3_ON_TEST__
-#define DBPROVIDER_APP_INIT     void
-#define DBPROVIDER_THREAD_INIT  mysql_thread_init
-#define DBPROVIDER_INIT         mysql_init
-#define DBPROVIDER_OPTIONS      mysql_options
-#define DBPROVIDER_REAL_CONNECT mysql_real_connect
-#define DBPROVIDER_QUERY        mysql_query
-#define DBPROVIDER_STMT_INIT    mysql_stmt_init
-#define DBPROVIDER_STMT_PREPARE mysql_stmt_prepare
-#define DBPROVIDER_STMT_CLOSE   mysql_stmt_close
-#define DBPROVIDER_STMT_ERROR   mysql_stmt_error
-#define DBPROVIDER_STMT_RESET   mysql_stmt_reset
-#define DBPROVIDER_STMT_BIND_PARAM  mysql_stmt_bind_param
-#define DBPROVIDER_CLOSE        mysql_close
-#define DBPROVIDER_SET_CHAR     mysql_set_character_set
-#define DBPROVIDER_ERROR        mysql_error
-#define DBPROVIDER_STORE_RESULT mysql_store_result
-#define DBPROVIDER_NUM_ROWS     mysql_num_rows
-#define DBPROVIDER_FETCH_ROW    mysql_fetch_row
-#define DBPROVIDER_FREE_RESULT  mysql_free_result
-#define DBPROVIDER_ERRNO        mysql_errno
+// trilogy driver (src/db/driver_trilogy.c)
+int __trilogy_thread_init(void);
+DBPROVIDER_HANDLE __trilogy_init(DBPROVIDER_HANDLE handle);
+int __trilogy_options(DBPROVIDER_HANDLE handle, unsigned option, const void *arg);
+DBPROVIDER_HANDLE __trilogy_real_connect(DBPROVIDER_HANDLE handle, const char *host,
+                                         const char *user,
+                                         const char *passwd,
+                                         const char *db,
+                                         unsigned int port,
+                                         const char *unix_socket,
+                                         unsigned long clientflag);
+int __trilogy_set_character_set(DBPROVIDER_HANDLE handle, const char *csname);
+int __trilogy_query(DBPROVIDER_HANDLE handle, const char *q);
+int __trilogy_ping(DBPROVIDER_HANDLE handle);
+void __trilogy_close(DBPROVIDER_HANDLE handle);
+const char * __trilogy_error(DBPROVIDER_HANDLE handle);
+unsigned int __trilogy_errno(DBPROVIDER_HANDLE handle);
+DBPROVIDER_STMT_HANDLE __trilogy_stmt_init(DBPROVIDER_HANDLE handle);
+int __trilogy_stmt_prepare(DBPROVIDER_STMT_HANDLE stmt, const char *query, unsigned long length);
+int __trilogy_stmt_close(DBPROVIDER_STMT_HANDLE stmt);
+const char *__trilogy_stmt_error(DBPROVIDER_STMT_HANDLE stmt);
+int __trilogy_stmt_reset(DBPROVIDER_STMT_HANDLE stmt);
+int __trilogy_stmt_bind_param(DBPROVIDER_STMT_HANDLE stmt, DBPROVIDER_BIND * bnd);
+int __trilogy_bind_init(DBPROVIDER_STBIND bind);
+int __trilogy_execute(DBPROVIDER_STMT_HANDLE stmt, DBPROVIDER_BIND* bind, on_event_mysql_execute callback, void* userdata);
 
-#define DBPROVIDER_BIND_INIT    pgw_mysql_bind_init
-#define DBPROVIDER_EXECUTE      pgw_mysql_execute
+#define DBPROVIDER_APP_INIT     void
+#define DBPROVIDER_THREAD_INIT  __trilogy_thread_init
+#define DBPROVIDER_INIT         __trilogy_init
+#define DBPROVIDER_OPTIONS      __trilogy_options
+#define DBPROVIDER_REAL_CONNECT __trilogy_real_connect
+#define DBPROVIDER_QUERY        __trilogy_query
+#define DBPROVIDER_PING         __trilogy_ping
+#define DBPROVIDER_STMT_INIT    __trilogy_stmt_init
+#define DBPROVIDER_STMT_PREPARE __trilogy_stmt_prepare
+#define DBPROVIDER_STMT_CLOSE   __trilogy_stmt_close
+#define DBPROVIDER_STMT_ERROR   __trilogy_stmt_error
+#define DBPROVIDER_STMT_RESET   __trilogy_stmt_reset
+#define DBPROVIDER_STMT_BIND_PARAM  __trilogy_stmt_bind_param
+#define DBPROVIDER_CLOSE        __trilogy_close
+#define DBPROVIDER_SET_CHAR     __trilogy_set_character_set
+#define DBPROVIDER_ERROR        __trilogy_error
+#define DBPROVIDER_ERRNO        __trilogy_errno
+
+#define DBPROVIDER_BIND_INIT    __trilogy_bind_init
+#define DBPROVIDER_EXECUTE      __trilogy_execute
 
 #else
 
@@ -331,6 +333,7 @@ unsigned int __sqlite3_errno(DBPROVIDER_HANDLE handle);
 #define DBPROVIDER_OPTIONS      __sqlite3_options
 #define DBPROVIDER_REAL_CONNECT __sqlite3_real_connect
 #define DBPROVIDER_QUERY        __sqlite3_query
+#define DBPROVIDER_PING(h)      (0)
 #define DBPROVIDER_STMT_INIT    __sqlite3_stmt_init
 #define DBPROVIDER_STMT_PREPARE __sqlite3_stmt_prepare
 #define DBPROVIDER_STMT_CLOSE   __sqlite3_stmt_close

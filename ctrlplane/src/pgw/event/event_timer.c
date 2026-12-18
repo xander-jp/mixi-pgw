@@ -206,14 +206,11 @@ RETCD on_rec(U32 counter, U32 clmncnt, colmn_ptr col, record_ptr rec, void* udat
  */
 RETCD event_keepalive_timeout(handle_ptr pinst, void* ext){
     node_ptr node = (node_ptr)ext;
-    unsigned long sid = (unsigned long)-1, nsid = (unsigned long)-1;
     int ret = -1;
     //
     if (node){
         pthread_mutex_lock(&__mysql_mutex);
-        sid  = mysql_thread_id((MYSQL*)node->dbhandle);
-        ret  = mysql_ping((MYSQL*)node->dbhandle);
-        nsid = mysql_thread_id((MYSQL*)node->dbhandle);
+        ret  = DBPROVIDER_PING((DBPROVIDER_HANDLE)node->dbhandle);
         pthread_mutex_unlock(&__mysql_mutex);
     }
 //  PGW_LOG(PGW_LOG_LEVEL_DBG, "%012llu: %p / database handle(%p) [%08x - %08x: %d]\n", node->tocounter, (void*)pthread_self(), node->dbhandle,  sid, nsid, ret);
