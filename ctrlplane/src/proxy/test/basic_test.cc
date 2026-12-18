@@ -6,7 +6,6 @@
 #include <typeinfo>
 #include <string>
 #include <map>
-#include "mysql.h"
 
 
 #include "config.hpp"
@@ -175,8 +174,8 @@ TEST(ProxyTest, DatabaseCon){
 
         static int hoge = 0;
 
-        cn.Select("SELECT * FROM hoge ORDER BY `hoge`", [](MYSQL_ROW row, U32 n, void* p){
-                EXPECT_EQ(hoge, atoi(row[0]));
+        cn.Select("SELECT * FROM hoge ORDER BY `hoge`", [](record_ptr rec, U32 n, void* p){
+                EXPECT_EQ(hoge, (int)rec[0].u.nval);
                 hoge ++;
                 return(OK);
             }, NULL);

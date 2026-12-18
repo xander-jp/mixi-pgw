@@ -127,18 +127,13 @@ TEST(CounterLog, CounterLog){
             return;
         }
     }
-    EXPECT_EQ(db.Query("SELECT COUNT(1) FROM traffic_log"),0);
-
-    auto res = mysql_store_result(db.dbhandle_);
-    EXPECT_EQ(res!=NULL,true);
-    auto rown = mysql_num_rows(res);
+    std::string val;
+    uint64_t rown = 0;
+    EXPECT_EQ(db.QueryValue("SELECT COUNT(1) FROM traffic_log", &val, &rown),0);
     EXPECT_EQ(rown, 1);
     if (rown == 1){
-        auto row = mysql_fetch_row(res);
-        EXPECT_EQ(row!=NULL,true);
-        EXPECT_EQ(atoi(row[0]), int(LIMIT_USER_SIZE*TRANSFER_RING_BURST));
+        EXPECT_EQ(atoi(val.c_str()), int(LIMIT_USER_SIZE*TRANSFER_RING_BURST));
     }
-    mysql_free_result(res);
 
     return;
 }

@@ -22,7 +22,10 @@
 #endif
 #include "../../inc/core.hpp"
 #include "mixi_pgw_data_plane_def.hpp"
-#include <mysql.h>
+// mysql protocol : trilogy (mysql sources / mysql client libraries are not required)
+extern "C" {
+#include "trilogy.h"
+}
 
 using namespace MIXIPGW;
 
@@ -42,6 +45,7 @@ MIXIPGW::CoreCounterLogWorker::CoreCounterLogWorker(COREID lcore, TXT dburi, COR
     //
     dburi_ = dburi;
     transfer_count_ = 0;
+    dbhandle_ = NULL;
 }
 /**
    counter logging worker core interface  : destructor\n
@@ -107,41 +111,74 @@ RETCD MIXIPGW::CoreCounterLogWorker::SetRingAddr(ORDER order, void* ring){
     }
     return(0);
 }
-#define DBH(h)  ((MYSQL*)h)
-RETCD MIXIPGW::CoreCounterLogWorker::BeforeCycle(void* arg){
-    bool reconnect = 1;
-    PGW_LOG(RTE_LOG_INFO, "CoreCounterLogWorker::BeforeCycle\n");
-
+#define DBH(h)  ((trilogy_conn_t*)h)
+// last error of connection -> text
+static void db_error(void* h, int rc, std::string& err){
+    if (rc == TRILOGY_ERR && h && DBH(h)->error_message){
+        err.assign(DBH(h)->error_message, DBH(h)->error_message_len);
+    }else{
+        err = trilogy_error(rc);
+    }
+}
+// release connection.
+static void db_close(void* h){
+    if (h){
+        trilogy_free(DBH(h));
+        free(h);
+    }
+}
+// connect to database. (without ssl : the user must be identified with mysql_native_password)
+// return : connection(released by db_close), NULL==error
+static void* db_connect(const std::string& dburi, std::string& err){
     char user[32] = {0};
     char pswd[32] = {0};
     char host[32] = {0};
     unsigned int port = 0;
+    int rc;
+    trilogy_sockopt_t opt;
     //
-    parse_mysql(dburi_.c_str(), user, sizeof(user)-1, pswd, sizeof(pswd)-1, host, sizeof(host)-1,&port);
+    parse_mysql(dburi.c_str(), user, sizeof(user)-1, pswd, sizeof(pswd)-1, host, sizeof(host)-1,&port);
     if (!user[0] || !pswd[0] || !host[0] || !port){
-        rte_panic("invalid dburi :// (%s)\n", dburi_.c_str());
+        err = "invalid dburi ://";
+        return(NULL);
     }
-    // first, SHOW MASTER STATUS (binlog file , position from master database).
-    dbhandle_ = mysql_init(NULL);
-    if (!dbhandle_){
-        rte_panic("mysql_init (%d: %s)\n", errno, strerror(errno));
+    auto h = malloc(sizeof(trilogy_conn_t));
+    if (!h){
+        err = "malloc";
+        return(NULL);
     }
-    //
-    mysql_options(DBH(dbhandle_), MYSQL_OPT_RECONNECT, &reconnect);
-    if (!mysql_real_connect(DBH(dbhandle_),
-                            host,
-                            user,
-                            pswd,
-                            "mixipgw",
-                            port, NULL, 0)) {
-        rte_panic("mysql_real_connect (%s)\n", mysql_error(DBH(dbhandle_)));
+    if ((rc = trilogy_init(DBH(h))) != TRILOGY_OK){
+        db_error(NULL, rc, err);
+        free(h);
+        return(NULL);
     }
-    mysql_set_character_set(DBH(dbhandle_), "utf8");
+    memset(&opt, 0, sizeof(opt));
+    opt.hostname = host;
+    opt.username = user;
+    opt.password = pswd;
+    opt.password_len = strlen(pswd);
+    opt.database = (char*)"mixipgw";
+    opt.port = (uint16_t)port;
+    opt.encoding = TRILOGY_CHARSET_UTF8_GENERAL_CI;
+    if ((rc = trilogy_connect(DBH(h), &opt)) != TRILOGY_OK){
+        db_error(h, rc, err);
+        db_close(h);
+        return(NULL);
+    }
+    return(h);
+}
+RETCD MIXIPGW::CoreCounterLogWorker::BeforeCycle(void* arg){
+    std::string err;
+    PGW_LOG(RTE_LOG_INFO, "CoreCounterLogWorker::BeforeCycle\n");
 
+    if ((dbhandle_ = db_connect(dburi_, err)) == NULL){
+        rte_panic("db_connect (%s : %s)\n", err.c_str(), dburi_.c_str());
+    }
     return(0);
 }
 RETCD MIXIPGW::CoreCounterLogWorker::AfterCycle(void* arg){
-    mysql_close(DBH(dbhandle_));
+    db_close(dbhandle_);
+    dbhandle_ = NULL;
     return(0);
 }
 
@@ -280,8 +317,33 @@ RETCD MIXIPGW::CoreCounterLogWorker::VirtualCycle(void* arg,uint64_t* cnt){
         }
         rte_pktmbuf_free(input_int_[n]);
     }
-    if (mysql_query(DBH(dbhandle_),sql.c_str()) != 0){
-        PGW_LOG(RTE_LOG_ERR, "failed. query(%s/%s)\n", mysql_error(DBH(dbhandle_)), sql.c_str());
+    // connection is lost before any response => reconnect, execute again(1 time).
+    // (same as MYSQL_OPT_RECONNECT of mysql client library)
+    for(auto retry = 0;;retry++){
+        std::string err;
+        uint64_t    clmncnt = 0;
+        int         rc = TRILOGY_CLOSED_CONNECTION;
+        if (dbhandle_){
+            rc = trilogy_query(DBH(dbhandle_), sql.c_str(), sql.length(), &clmncnt);
+            if (rc == TRILOGY_OK){
+                break;
+            }
+            db_error(dbhandle_, rc, err);
+            if (rc == TRILOGY_ERR){
+                // server error : connection is still usable.
+                PGW_LOG(RTE_LOG_ERR, "failed. query(%s/%s)\n", err.c_str(), sql.c_str());
+                return(-1);
+            }
+            // not a server error : connection is not usable any more.
+            db_close(dbhandle_);
+            dbhandle_ = NULL;
+        }
+        if (retry == 0 && (rc == TRILOGY_CLOSED_CONNECTION || rc == TRILOGY_SYSERR || rc == TRILOGY_TIMEOUT)){
+            if ((dbhandle_ = db_connect(dburi_, err)) != NULL){
+                continue;
+            }
+        }
+        PGW_LOG(RTE_LOG_ERR, "failed. query(%s/%s)\n", err.c_str(), sql.c_str());
         return(-1);
     }
     return(0);

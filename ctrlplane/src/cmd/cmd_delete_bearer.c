@@ -18,7 +18,6 @@
 #include "pgw_ext.h"
 #include "gtpc_ext.h"
 #include "db_ext.h"
-#include <mysql/mysql.h>
 
 #define STR_EXPAND(tok) #tok
 #define STR(tok) STR_EXPAND(tok)
@@ -73,7 +72,8 @@ int PGW_RECOVERY_COUNT = GTPC_RECOVERY_1;
 
 static void read_args(int argc, char *argv[], U64* imsi, U32* timeout);
 static void usage(const char* name, const char* fmt, ...);
-static int  find_tunnel_by_imsi(MYSQL* dbh, U64 imsi, struct tunnel_record* rec);
+static int  find_tunnel_by_imsi(DBPROVIDER_HANDLE dbh, U64 imsi, struct tunnel_record* rec);
+static RETCD on_tunnel_by_imsi(U32 counter, U32 clmncnt, colmn_ptr col, record_ptr rec, void* udat);
 
 /**
   Command Delete Bearer : main entry\n
@@ -90,8 +90,8 @@ int main(int argc, char *argv[]){
     U32         timeout = 0;
     U16         port = 3306;
     U16         seqno,len;
-    my_bool     reconnect = 1;
-    MYSQL*      dbh = NULL;
+    char        reconnect = 1;
+    DBPROVIDER_HANDLE dbh = NULL;
     struct tunnel_record    rec;
     struct sockaddr_in addr;
     gtp_packet_ptr  packet = NULL;
@@ -106,15 +106,15 @@ int main(int argc, char *argv[]){
     PGW_LOG(PGW_LOG_LEVEL_INF, " >> start(%p)\n", (void*)pthread_self());
 
     // initialize database connection
-    mysql_thread_init();
-    if ((dbh = mysql_init(NULL)) == NULL){
+    DBPROVIDER_THREAD_INIT();
+    if ((dbh = DBPROVIDER_INIT(NULL)) == NULL){
         pgw_panic("failed. mysql_init (%p)\n", (void*)pthread_self());
     }
-    mysql_options(dbh, MYSQL_OPT_RECONNECT, &reconnect);
-    if (!mysql_real_connect(dbh, (TXT)HOST, (TXT)USER, (TXT)PSWD, (TXT)INST, (U32)port, NULL, 0)){
+    DBPROVIDER_OPTIONS(dbh, MYSQL_OPT_RECONNECT, &reconnect);
+    if (!DBPROVIDER_REAL_CONNECT(dbh, (TXT)HOST, (TXT)USER, (TXT)PSWD, (TXT)INST, (U32)port, NULL, 0)){
         pgw_panic("failed. mysql_real_connect (%p : %s/%s/%s/%s/%u/%u)\n",(void*)pthread_self(), (TXT)HOST, (TXT)USER, (TXT)PSWD, (TXT)INST, (U32)port, 0);
     }
-    mysql_set_character_set(dbh, "utf8");
+    DBPROVIDER_SET_CHAR(dbh, "utf8");
 
     // collect data read from imsi
     bzero(&rec, sizeof(rec));
@@ -199,7 +199,7 @@ clean_up:
     if (sock != -1){
         close(sock);
     }
-    mysql_close(dbh);
+    DBPROVIDER_CLOSE(dbh);
     closelog();
     //
     return(OK);
@@ -215,11 +215,11 @@ clean_up:
  @param[in/out]   rec       record
  @return        0/success , !=0/error
  */
-int  find_tunnel_by_imsi(MYSQL* dbh, U64 imsi, struct tunnel_record* rec) {
+int  find_tunnel_by_imsi(DBPROVIDER_HANDLE dbh, U64 imsi, struct tunnel_record* rec) {
     int ret;
-    my_ulonglong rown;
-    MYSQL_RES  *res;
-    MYSQL_ROW   row;
+    U32 rown = 0;
+    DBPROVIDER_STMT_HANDLE stmt;
+    void*       udat[2] = {rec, &rown};
     char        sql[1024] = {0};
     // check, argument
     if (!rec){
@@ -227,27 +227,47 @@ int  find_tunnel_by_imsi(MYSQL* dbh, U64 imsi, struct tunnel_record* rec) {
     }
     snprintf(sql, sizeof(sql) - 1, "SELECT sgw_gtpc_teid, sgw_gtpc_ipv, pgw_gtpc_ipv, ebi, latest_gtp_version FROM tunnel WHERE imsi = %llu", imsi);
 
-    ret = mysql_query(dbh, sql);
-    res = mysql_store_result(dbh);
-    if (ret != 0 || !res) {
+    if ((stmt = DBPROVIDER_STMT_INIT(dbh)) == NULL){
         return(-1);
     }
-    rown = mysql_num_rows(res);
-    if (rown != 1){
-        mysql_free_result(res);
+    ret = DBPROVIDER_STMT_PREPARE(stmt, sql, strlen(sql));
+    if (ret == 0){
+        ret = DBPROVIDER_EXECUTE(stmt, NULL, on_tunnel_by_imsi, udat);
+    }
+    DBPROVIDER_STMT_CLOSE(stmt);
+    // must be 1 record
+    if (ret != 0 || rown != 1){
         return(-1);
     }
-    row = mysql_fetch_row(res);
-    if (row){
-        rec->sgw_gtpc_teid = (U32)strtoul(row[0], NULL, 10);
-        memcpy(rec->sgw_gtpc_ipv, row[1], MIN(sizeof(rec->sgw_gtpc_ipv), strlen(row[1])));
-        memcpy(rec->pgw_gtpc_ipv, row[2], MIN(sizeof(rec->pgw_gtpc_ipv), strlen(row[2])));
-        rec->ebi = (U8)atoi(row[3]);
-        rec->latest_gtp_version = (U8)atoi(row[4]);
-    }
-    mysql_free_result(res);
+    return(0);
+}
+/**
+  find tunnel by imsi : every record callback\n
+ *******************************************************************************
+ + \n
+ *******************************************************************************
+ @param[in]       counter   record index
+ @param[in]       clmncnt   count of columns
+ @param[in]       col       columns
+ @param[in]       rec       record
+ @param[in]       udat      [0]:tunnel_record, [1]:count of records
+ @return        0/success , !=0/error
+ */
+RETCD on_tunnel_by_imsi(U32 counter, U32 clmncnt, colmn_ptr col, record_ptr rec, void* udat){
+    struct tunnel_record* trec = (struct tunnel_record*)((void**)udat)[0];
+    U32* rown = (U32*)((void**)udat)[1];
     //
-    return(row?0:-1);
+    (*rown) = (counter + 1);
+    if (counter != 0 || clmncnt != 5){
+        return(ERR);
+    }
+    // integer columns : nval, string columns : sval
+    trec->sgw_gtpc_teid = (U32)rec[0].u.nval;
+    memcpy(trec->sgw_gtpc_ipv, rec[1].u.sval, MIN(sizeof(trec->sgw_gtpc_ipv), strlen(rec[1].u.sval)));
+    memcpy(trec->pgw_gtpc_ipv, rec[2].u.sval, MIN(sizeof(trec->pgw_gtpc_ipv), strlen(rec[2].u.sval)));
+    trec->ebi = (U8)rec[3].u.nval;
+    trec->latest_gtp_version = (U8)rec[4].u.nval;
+    return(OK);
 }
 
 

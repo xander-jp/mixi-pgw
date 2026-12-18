@@ -18,7 +18,22 @@
 #include "database_config.hpp"
 #include "database_connection.hpp"
 
+// select : callback data
+typedef struct select_ctx{
+    OnSelect    fnc;
+    void*       dat;
+    int         stop;
+}select_ctx_t;
 
+// every record : callback from database driver
+static RETCD on_select_record(U32 counter, U32 clmncnt, colmn_ptr col, record_ptr rec, void* udat){
+    auto ctx = (select_ctx_t*)udat;
+    // driver reads all records => after user callback returned !OK, remaining records are not notified.
+    if (!ctx->stop && ctx->fnc(rec, clmncnt, ctx->dat) != OK){
+        ctx->stop = 1;
+    }
+    return(OK);
+}
 
 /**
    database connection  :  constructor \n
@@ -29,9 +44,9 @@
  */
 DatabaseConnection::DatabaseConnection(DatabaseConfig* cfg){
     ASSERT(cfg);
-    dbh_ = mysql_init(NULL);
+    dbh_ = DBPROVIDER_INIT(NULL);
     ASSERT(dbh_);
-    auto ret = mysql_real_connect(dbh_,
+    auto ret = DBPROVIDER_REAL_CONNECT(dbh_,
                                   cfg->Host(),
                                   cfg->User(),
                                   cfg->Pswd(),
@@ -39,9 +54,9 @@ DatabaseConnection::DatabaseConnection(DatabaseConfig* cfg){
                                   cfg->Port(),
                                   NULL,0);
     if (!ret){
-        ASSERT(!"failed. mysql_real_connect");
+        ASSERT(!"failed. DBPROVIDER_REAL_CONNECT");
     }
-    mysql_set_character_set(dbh_, "utf8");
+    DBPROVIDER_SET_CHAR(dbh_, "utf8");
 }
 /**
    database connection  : destructor\n
@@ -51,7 +66,7 @@ DatabaseConnection::DatabaseConnection(DatabaseConfig* cfg){
  */
 DatabaseConnection::~DatabaseConnection(){
     ASSERT(dbh_);
-    mysql_close(dbh_);
+    DBPROVIDER_CLOSE(dbh_);
 }
 /**
   database connection : select\n
@@ -66,21 +81,20 @@ DatabaseConnection::~DatabaseConnection(){
 int DatabaseConnection::Select(const char* sql, OnSelect fnc, void* dat){
     ASSERT(dbh_);
     ASSERT(fnc);
-    MYSQL_ROW   row;
-    auto ret = mysql_query(dbh_, sql);
-    auto res = mysql_store_result(dbh_);
-    if (!res || ret){
+    select_ctx_t ctx = {fnc, dat, 0};
+    auto stmt = DBPROVIDER_STMT_INIT(dbh_);
+    if (!stmt){
+        return(ERR);
+    }
+    auto ret = DBPROVIDER_STMT_PREPARE(stmt, sql, strlen(sql));
+    if (!ret){
+        ret = DBPROVIDER_EXECUTE(stmt, NULL, on_select_record, &ctx);
+    }
+    DBPROVIDER_STMT_CLOSE(stmt);
+    if (ret){
         // empty
         return(ERR);
     }
-    auto coln = mysql_num_fields(res);
-    auto rown = mysql_num_rows(res);
-    if (rown > 0){
-        while ((row = mysql_fetch_row(res))) {
-            if (fnc(row, coln, dat) != OK){ break; }
-        }
-    }
-    mysql_free_result(res);
     return(OK);
 }
 /**
@@ -93,7 +107,7 @@ int DatabaseConnection::Select(const char* sql, OnSelect fnc, void* dat){
  */
 int DatabaseConnection::Execute(const char* sql){
     ASSERT(dbh_);
-    auto ret = mysql_query(dbh_, sql);
+    auto ret = DBPROVIDER_QUERY(dbh_, sql);
     if (ret){
         return(ERR);
     }
@@ -109,7 +123,7 @@ int DatabaseConnection::Execute(const char* sql){
  */
 int DatabaseConnection::Ping(void){
     ASSERT(dbh_);
-    auto ret = mysql_ping(dbh_);
+    auto ret = DBPROVIDER_PING(dbh_);
     if (ret){
         return(ERR);
     }

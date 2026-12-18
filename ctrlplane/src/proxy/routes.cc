@@ -142,9 +142,9 @@ int Routes::FindGroupByImsi(U64 imsi, GROUP& gid){
     sql += bf;
     int fgid = -1;
     //
-    con_n_->Select(sql.c_str(), [](MYSQL_ROW row, U32 coln, void* p){
+    con_n_->Select(sql.c_str(), [](record_ptr rec, U32 coln, void* p){
         if (coln != 1){ return(ERR); }
-        (*((int*)p)) = atoi(row[0]);
+        (*((int*)p)) = (rec[0].flag&(1U<<31))?atoi(rec[0].u.sval):(int)rec[0].u.nval;
         return(OK);
     }, &fgid);
     gid = GROUP(fgid);
@@ -368,18 +368,18 @@ int Routes::Cache(void){
     grouproutes_.clear();
 
     // cache routing
-    con_->Select("SELECT `pgw_group_id`, `dst_ip` FROM proxy", [](MYSQL_ROW row, U32 coln, void* p){
+    con_->Select("SELECT `pgw_group_id`, `dst_ip` FROM proxy", [](record_ptr rec, U32 coln, void* p){
         if (coln != 2){ return(ERR); }
         auto route = (Routes*)p;
-        auto gid = atoi(row[0]);
+        auto gid = (rec[0].flag&(1U<<31))?atoi(rec[0].u.sval):(int)rec[0].u.nval;
         auto port  = GTPC_PORT;
         auto it = route->grouproutes_.find(GROUP(gid));
         //
         if (it != route->grouproutes_.end()){
-            (it->second).push_back(RouteInt(row[1], 0, port));
+            (it->second).push_back(RouteInt(rec[1].u.sval, 0, port));
         }else{
             ROUTEINTS  rts;
-            rts.push_back(RouteInt(row[1], 0, port));
+            rts.push_back(RouteInt(rec[1].u.sval, 0, port));
             route->grouproutes_[GROUP(gid)] = rts;
         }
         return(OK);

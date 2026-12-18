@@ -125,7 +125,6 @@ TEST(MysqlProc, LogGyToTunnel){
     Module::Init(NULL);
     EXPECT_EQ(MIXIPGW_TOOLS::Logger::Init("",NULL,NULL), RETOK);
 
-    mysql_thread_init();
 
 
     snprintf(bf,sizeof(bf)-1,"LogGyTest_%d",getpid());

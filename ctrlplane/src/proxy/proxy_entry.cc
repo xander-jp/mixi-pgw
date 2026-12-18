@@ -49,7 +49,7 @@ int main(int argc, char *argv[]){
         return(ERR);
     }
     //
-    mysql_thread_init();
+    DBPROVIDER_THREAD_INIT();
     // Database config[local/network server]
     DatabaseConfig  local_dbcfg(cfgf, "");
     DatabaseConfig  nwsv_dbcfg(cfgf,  "_N");

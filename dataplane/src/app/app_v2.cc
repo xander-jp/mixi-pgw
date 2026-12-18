@@ -20,7 +20,6 @@
 #include "static_conf.hpp"
 #include "core.hpp"
 
-#include <mysql.h>
 #include <signal.h>
 
 using namespace MIXIPGW;
@@ -250,7 +249,6 @@ int MIXIPGW::AppV2::DispatchV2(void* arg){
         PGW_LOG(RTE_LOG_INFO, "entory loop(%u)\n", lcore);
     	// start event
         pthread_mutex_lock(&__mysql_local_lock);
-        mysql_thread_init();
         auto core = (cores->second).begin();
         for(;core != (cores->second).end();++core){
             (*core)->BeforeCycle(arg);

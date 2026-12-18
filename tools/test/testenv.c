@@ -204,7 +204,6 @@ int main(int argc, char** argv) {
 
     init_gtpu_header(&process);
 
-    mysql_library_init(argc, argv, NULL);
     return RUN_ALL_TESTS();
 }
 

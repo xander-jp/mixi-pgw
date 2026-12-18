@@ -9,7 +9,6 @@
 #include <typeinfo>
 #include <string>
 #include <map>
-#include <mysql.h>
 
 
 namespace MIXIPGW_TOOLS{
@@ -53,8 +52,8 @@ namespace MIXIPGW_TOOLS{
   }; // class MysqlCfg
   class MysqlBindIf {
   public:
-      virtual void BindField(MYSQL_FIELD *f) = 0;
-      virtual MYSQL_BIND *RefBind(void) = 0;
+      virtual size_t BindCount(void) = 0;
+      virtual const char *BindValue(size_t idx, bool *isstr) = 0;
       virtual std::string Sql(void) = 0;
 
   }; // class MysqlBindIf
@@ -68,10 +67,9 @@ namespace MIXIPGW_TOOLS{
       MysqlBind(const char*);
       virtual ~MysqlBind();
   public:
-      virtual void BindField(MYSQL_FIELD *f);
-      virtual MYSQL_BIND *RefBind(void);
+      virtual size_t BindCount(void);
+      virtual const char *BindValue(size_t idx, bool *isstr);
       virtual std::string Sql(void);
-      static enum_field_types Ltype(enum_field_types e);
 
       void Bind(uint64_t);
       void Bind(long);
@@ -86,11 +84,8 @@ namespace MIXIPGW_TOOLS{
       MysqlBind(const MysqlBind&);
       void Clear(void);
   public:
-      MYSQL_BIND  bind_[MAXBIND];
-      bool     erro_[MAXBIND];
-      bool     null_[MAXBIND];
-      unsigned long   length_[MAXBIND];
-      char        data_[MAXBIND][MAXCOLLEN];
+      bool        isstr_[MAXBIND];            // true : string(quoted), false : numeric
+      char        data_[MAXBIND][MAXCOLLEN];  // bind value(text)
       size_t      bindidx_;
       std::string sql_;
   }; // class MysqlBind
@@ -104,6 +99,11 @@ namespace MIXIPGW_TOOLS{
   public:
       int State(void);
       int Query(const char *);
+      // execute sql, every record : callback. reconnect and execute again(1 time) when connection is lost.
+      int Run(const char *, int (*)(uint64_t, const RECORDS*, void *), void *, size_t *);
+      // replace '?' in sql with bind values.
+      int BindSql(const std::string&, MysqlBindIf*, std::string&);
+      const char *Error(void);
   private:
       Mysql() {}        // can't copy.
   public:
@@ -111,8 +111,9 @@ namespace MIXIPGW_TOOLS{
       void Disconnect(void);
   public:
       MysqlCfg *cfg_;
-      MYSQL *dbhandle_;
+      void *dbhandle_;      // trilogy_conn_t (allocated by Connect)
       int state_;
+      std::string error_;   // last error
   };// class Mysql
   typedef int (*onResult)(uint64_t, const RECORDS*, void *);
   //
@@ -132,8 +133,9 @@ namespace MIXIPGW_TOOLS{
   public:
       int state_;
       bool prepared_only_;
-      MYSQL *handle_;
-      MYSQL_STMT *stmt_handle_;
+      Mysql *handle_;
+      std::string sql_;     // sql with '?'
+      std::string bound_;   // sql after bind (executed text)
       MysqlBind  *local_bind_;
       size_t column_cnt_;
   }; // class MysqlStmt

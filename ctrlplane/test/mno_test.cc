@@ -127,8 +127,8 @@ typedef struct upkey {
   \n
  */
 typedef struct timernode_ext{
-    MYSQL_STMT* stmt;
-    dbbind_t    bind;
+    DBPROVIDER_STMT_HANDLE stmt;
+    DBPROVIDER_ST_BIND_I   bind;
     //
     TAILQ_HEAD(upkeys, upkey)  upkeys;
 }timernode_ext_t,*timernode_ext_ptr;
@@ -491,8 +491,8 @@ RETCD event_tx(handle_ptr pinst, void* ext){
                                 inet_ntoa(pkts[m]->saddr.sin_addr),
                                 ntohs(pkts[m]->saddr.sin_port),
                                 pnode->handle->server_gtpc->server_id);
-                        if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
-                            PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
+                        if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
+                            PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR((DBPROVIDER_HANDLE)pnode->dbhandle));
                         }
                     }
                 }
@@ -554,8 +554,8 @@ RETCD event_gtpu_echo_req(handle_ptr pinst, void* ext){
                         pnode->handle->server_gtpc->server_id);
 
                 pthread_mutex_lock(&__mysql_mutex);
-                if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
-                    PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
+                if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
+                    PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR((DBPROVIDER_HANDLE)pnode->dbhandle));
                 }
                 pthread_mutex_unlock(&__mysql_mutex);
                 PGW_LOG(PGW_LOG_LEVEL_ERR, "== GTPU RES(%p:%p) ==\n\t%s\n========\n",pnode->dbhandle, (void*)pthread_self(),  sql);
@@ -615,8 +615,8 @@ RETCD event_gtpc_echo_req(handle_ptr pinst, void* ext){
                         sip, ntohs(pkts[m]->saddr.sin_port),
                         pnode->handle->server_gtpc->server_id);
                 pthread_mutex_lock(&__mysql_mutex);
-                if (mysql_query((MYSQL*)pnode->dbhandle, sql) != 0){
-                    PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(pnode->dbhandle));
+                if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)pnode->dbhandle, sql) != 0){
+                    PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR((DBPROVIDER_HANDLE)pnode->dbhandle));
                 }
                 PGW_LOG(PGW_LOG_LEVEL_ERR, "== GTPC RES(%p:%p) ==\n\t%s\n========\n", (void*)pthread_self(), pnode->dbhandle, sql);
                 pthread_mutex_unlock(&__mysql_mutex);
@@ -780,8 +780,8 @@ RETCD event_timer(handle_ptr pinst, void* ext){
                     cur->dst_ip, cur->dst_port,
                     node->handle->server_gtpc->server_id);
             PGW_LOG(PGW_LOG_LEVEL_ERR, "== REQ ==\n\t%s\n========\n", sql);
-            if (mysql_query((MYSQL*)node->dbhandle, sql) != 0){
-                PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR(node->dbhandle));
+            if (DBPROVIDER_QUERY((DBPROVIDER_HANDLE)node->dbhandle, sql) != 0){
+                PGW_LOG(PGW_LOG_LEVEL_ERR, "failed. mysql_query.(%s).\n", DBPROVIDER_ERROR((DBPROVIDER_HANDLE)node->dbhandle));
             }
             freeptr = cur;
             TAILQ_REMOVE(&tnep->upkeys, cur, link);
@@ -808,7 +808,7 @@ RETCD event_node_init(handle_ptr pinst, void* ext){
         char sql[1024] = {0};
         timernode_ext_ptr   tnep;
         INT n;
-        MYSQL* db = (MYSQL*)pnode->dbhandle;
+        DBPROVIDER_HANDLE db = (DBPROVIDER_HANDLE)pnode->dbhandle;
         //
         tnep = (timernode_ext_ptr)malloc(sizeof(timernode_ext_t));
         if (tnep == NULL){
@@ -824,9 +824,9 @@ RETCD event_node_init(handle_ptr pinst, void* ext){
         if ((tnep->stmt = DBPROVIDER_STMT_INIT(db)) == NULL){
             pgw_panic("failed. mysql_stmt_init(%s)", DBPROVIDER_ERROR(db));
         }
-        if (mysql_stmt_prepare(tnep->stmt, sql, strlen(sql)) != 0) {
+        if (DBPROVIDER_STMT_PREPARE(tnep->stmt, sql, strlen(sql)) != 0) {
             if (DBPROVIDER_ERRNO(db) == 2006){
-                if (mysql_stmt_prepare(tnep->stmt, sql, strlen(sql)) != 0) {
+                if (DBPROVIDER_STMT_PREPARE(tnep->stmt, sql, strlen(sql)) != 0) {
                     pgw_panic("failed. mysql_stmt_prepare(%s : %s)",DBPROVIDER_STMT_ERROR(tnep->stmt),  DBPROVIDER_ERROR(db));
                 }
             }else{

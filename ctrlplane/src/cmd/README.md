@@ -20,10 +20,11 @@
 
 + pthread
 + libevent
-+ libmysqlclient
++ trilogy (xander-jp/trilogy, placed at deps/trilogy : built into the binary)
++ openssl
 
 ```
-apt-get install libmysqlclient-dev
+apt-get install libssl-dev
 apt-get install libevent-dev
 apt-get install libgtest-dev
 ```

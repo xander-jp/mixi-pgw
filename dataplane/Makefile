@@ -41,13 +41,12 @@ endif
 
 
 PDIR=$(shell pwd)
-MYSQL_SRC_DIR=$(PDIR)/../deps/mysql-8.0.28/
+# mysql protocol : trilogy (objects are in libbinlog.a, only headers are required here)
+TRILOGY_SRC_DIR?=$(PDIR)/../deps/trilogy
 ifeq ($(ARCH),1)
 else ifeq ($(ARCH),9)
 else
-	CXXFLAGS += -I$(PDIR)/../deps/mysql-8.0.28/_build/include/
-	CXXFLAGS += -I$(PDIR)/../deps/mysql-8.0.28/include
-	CXXFLAGS += -L$(PDIR)/../deps/mysql-8.0.28/_build/library_output_directory/
+	CXXFLAGS += -I$(TRILOGY_SRC_DIR)/inc
 	STATICLIBS += /usr/local/lib/libbinlog.a
 endif
 

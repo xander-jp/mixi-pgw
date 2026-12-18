@@ -71,6 +71,17 @@ ENDIF()
 
 INCLUDE_DIRECTORIES("../../inc")
 INCLUDE_DIRECTORIES("/usr/local/include/")
+# database : trilogy (mysql sources / mysql client libraries are not required)
+IF(NOT TRILOGY_SRC_DIR)
+    SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../../../deps/trilogy/")
+ENDIF()
+INCLUDE_DIRECTORIES("${TRILOGY_SRC_DIR}/inc/")
+## for openssl (used by trilogy)
+IF(OPENSSL_DIR)
+    INCLUDE_DIRECTORIES("${OPENSSL_DIR}/include/")
+    LINK_DIRECTORIES("${OPENSSL_DIR}/lib/")
+ENDIF()
+FILE(GLOB TRILOGY_SOURCES ${TRILOGY_SRC_DIR}/src/*.c ${TRILOGY_SRC_DIR}/src/vendor/*.c)
 
 ### common source
 SET(SOURCE_FILES
@@ -103,10 +114,13 @@ SET(SOURCE_FILES
 ### c source.
 SET(SOURCE_FILES
         ${SOURCE_FILES}
+        ../db/driver_trilogy.c
+        ${TRILOGY_SOURCES}
         cmd_delete_bearer.c)
 ADD_EXECUTABLE(${PRJ} ${SOURCE_FILES})
 TARGET_LINK_LIBRARIES(${PRJ} pthread)
-TARGET_LINK_LIBRARIES(${PRJ} mysqlclient)
+TARGET_LINK_LIBRARIES(${PRJ} ssl)
+TARGET_LINK_LIBRARIES(${PRJ} crypto)
 TARGET_LINK_LIBRARIES(${PRJ} event)
 TARGET_LINK_LIBRARIES(${PRJ} event_pthreads)
 

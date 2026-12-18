@@ -21,7 +21,7 @@
 
 class DatabaseConfig;
 
-typedef int (*OnSelect)(MYSQL_ROW, U32, void*);
+typedef int (*OnSelect)(record_ptr, U32, void*);
 
 /** *****************************************************
  * @brief
@@ -38,7 +38,7 @@ public:
     int Ping(void);
 
 private:
-    MYSQL*  dbh_;
+    DBPROVIDER_HANDLE  dbh_;
 };
 
 #endif //XPGW_DBCON_HPP

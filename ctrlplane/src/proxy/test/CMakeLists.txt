@@ -37,8 +37,8 @@ SET(SOURCE_FILES
         ../../pgw/event/event_gtpc_resume_notification.c
         ../../pgw/event/event_gtpc_suspend_notification.c
 
-        ../../db/mysql_bind_init.c
-        ../../db/mysql_execute.c
+        ../../db/driver_trilogy.c
+        ${TRILOGY_SOURCES}
         ../../db/parse_sql.c
 
         ../../cmn/sgw_peers.c
@@ -71,7 +71,8 @@ SET(BASIC_SOURCE_FILES
 
 ADD_EXECUTABLE(t_proxy ${BASIC_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_proxy pthread)
-TARGET_LINK_LIBRARIES(t_proxy mysqlclient)
+TARGET_LINK_LIBRARIES(t_proxy ssl)
+TARGET_LINK_LIBRARIES(t_proxy crypto)
 TARGET_LINK_LIBRARIES(t_proxy event)
 TARGET_LINK_LIBRARIES(t_proxy event_pthreads)
 TARGET_LINK_LIBRARIES(t_proxy gtest)
@@ -90,7 +91,8 @@ SET(INGRESS_SOURCE_FILES
 
 ADD_EXECUTABLE(t_ingress ${INGRESS_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_ingress pthread)
-TARGET_LINK_LIBRARIES(t_ingress mysqlclient)
+TARGET_LINK_LIBRARIES(t_ingress ssl)
+TARGET_LINK_LIBRARIES(t_ingress crypto)
 TARGET_LINK_LIBRARIES(t_ingress event)
 TARGET_LINK_LIBRARIES(t_ingress event_pthreads)
 TARGET_LINK_LIBRARIES(t_ingress gtest)
@@ -110,7 +112,8 @@ SET(EGRESS_SOURCE_FILES
 
 ADD_EXECUTABLE(t_egress ${EGRESS_SOURCE_FILES})
 TARGET_LINK_LIBRARIES(t_egress pthread)
-TARGET_LINK_LIBRARIES(t_egress mysqlclient)
+TARGET_LINK_LIBRARIES(t_egress ssl)
+TARGET_LINK_LIBRARIES(t_egress crypto)
 TARGET_LINK_LIBRARIES(t_egress event)
 TARGET_LINK_LIBRARIES(t_egress event_pthreads)
 TARGET_LINK_LIBRARIES(t_egress gtest)

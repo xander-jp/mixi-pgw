@@ -10,16 +10,20 @@ SET(STANDALONE_BINLOG TRUE)
 
 MESSAGE("SRC : ${CMAKE_SOURCE_DIR}")
 
-SET(MYSQL_SRC_DIR "${CMAKE_SOURCE_DIR}/../deps/mysql-8.0.28/")
+# database : trilogy (mysql sources / mysql client libraries are not required)
+IF(NOT TRILOGY_SRC_DIR)
+    SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../deps/trilogy/")
+ENDIF()
+## for openssl (used by trilogy)
+IF(OPENSSL_DIR)
+    INCLUDE_DIRECTORIES("${OPENSSL_DIR}/include/")
+    LINK_DIRECTORIES("${OPENSSL_DIR}/lib/")
+ENDIF()
 INCLUDE_DIRECTORIES("/usr/local/share/include/")
 INCLUDE_DIRECTORIES("inc")
 FIND_PACKAGE(PkgConfig REQUIRED)
 
 
-LINK_DIRECTORIES("../deps/mysql-8.0.28/_build/library_output_directory/")
-#LINK_DIRECTORIES("../deps/mysql-8.0.28/_build/archive_output_directory/")
-INCLUDE_DIRECTORIES("../deps/mysql-8.0.28/_build/include/")
-INCLUDE_DIRECTORIES("../deps/mysql-8.0.28/include/")
 
 SET(__DATAPLANE_DEBUG_, ON)
 

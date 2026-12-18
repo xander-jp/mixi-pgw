@@ -44,18 +44,17 @@ INCLUDE_DIRECTORIES("../../inc/")
 INCLUDE_DIRECTORIES("../proxy/")
 INCLUDE_DIRECTORIES("/usr/local/include/")
 
-SET(MYSQL_SRC_DIR "${CMAKE_SOURCE_DIR}/../../../deps/mysql-8.0.28/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/client/base/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/libbinlogevents/lib/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/library_output_directory/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/archive_output_directory/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/sql/")
-LINK_DIRECTORIES("../../../deps/mysql-8.0.28/_build/components/library_mysys/")
-INCLUDE_DIRECTORIES("../../../deps/mysql-8.0.28/_build/include/")
-INCLUDE_DIRECTORIES("../../../deps/mysql-8.0.28/include/")
-INCLUDE_DIRECTORIES("../../../deps/mysql-8.0.28/libbinlogevents/include/")
-INCLUDE_DIRECTORIES("../../../deps/mysql-8.0.28/sql/")
-INCLUDE_DIRECTORIES("../../../deps/mysql-8.0.28/")
+# database : trilogy (mysql sources / mysql client libraries are not required)
+IF(NOT TRILOGY_SRC_DIR)
+    SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../../../deps/trilogy/")
+ENDIF()
+INCLUDE_DIRECTORIES("${TRILOGY_SRC_DIR}/inc/")
+## for openssl (used by trilogy)
+IF(OPENSSL_DIR)
+    INCLUDE_DIRECTORIES("${OPENSSL_DIR}/include/")
+    LINK_DIRECTORIES("${OPENSSL_DIR}/lib/")
+ENDIF()
+FILE(GLOB TRILOGY_SOURCES ${TRILOGY_SRC_DIR}/src/*.c ${TRILOGY_SRC_DIR}/src/vendor/*.c)
 
 ### common source
 SET(SOURCE_FILES
@@ -80,8 +79,8 @@ SET(SOURCE_FILES
         ../pgw/event/event_gtpc_resume_notification.c
         ../pgw/event/event_gtpc_suspend_notification.c
        
-        ../db/mysql_bind_init.c
-        ../db/mysql_execute.c
+        ../db/driver_trilogy.c
+        ${TRILOGY_SOURCES}
         ../db/parse_sql.c
 
         ../cmn/sgw_peers.c
@@ -108,7 +107,8 @@ SET(SOURCE_FILES
         )
 ADD_EXECUTABLE(${PRJ} ${SOURCE_FILES})
 TARGET_LINK_LIBRARIES(${PRJ} pthread)
-TARGET_LINK_LIBRARIES(${PRJ} mysqlclient)
+TARGET_LINK_LIBRARIES(${PRJ} ssl)
+TARGET_LINK_LIBRARIES(${PRJ} crypto)
 TARGET_LINK_LIBRARIES(${PRJ} event)
 TARGET_LINK_LIBRARIES(${PRJ} event_pthreads)
 
