@@ -79,6 +79,25 @@ asynchronous notification mechanisms.
         └── script
 ```
 
+## dependencies
+
++ dpdk (see [top README](../README.md#dpdk))
++ [binlog](../binlog/README.md) : build and install it first. `/usr/local/lib/libbinlog.a` is linked,
+  and mysql protocol (trilogy objects) comes from this archive
++ [trilogy](https://github.com/xander-jp/trilogy) headers : `deps/trilogy/inc` (see [top README](../README.md#dependencies))
++ openssl (used by trilogy)
+
+mysql sources, `libmysqlclient` and `mysql.h` are not required.
+Database user must be identified with `mysql_native_password` (connection is without ssl).
+
+## compile/link
+
+```
+make ARCH=<n>
+```
+
++ `TRILOGY_SRC_DIR=...` : path of trilogy (default: `../deps/trilogy`)
+
 ## before testing
 
 ```

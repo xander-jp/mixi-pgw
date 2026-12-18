@@ -66,28 +66,49 @@ mixi-pgw is Packet Data Network Gateway implementation(open source 4G/ 3GPP)
 
 ## dependencies
 
-Download and setup mysql-8.x with boost from following URL.
+mysql sources (mysql-8.0.28), `libmysqlclient` and `mysql.h` are not required.
+All modules talk mysql protocol (queries and binlog) with [trilogy](https://github.com/xander-jp/trilogy) (with binlog patch).
 
-https://dev.mysql.com/downloads/
+### trilogy
+
+Clone patched trilogy into `deps/trilogy`. It is not installed, each module compiles its sources.
 
 ```
 ├── deps                    // dependencies
-│   ├── mysql-8.0.28
+│   └── trilogy
 ```
 
 ```
-tar zxvf mysql-boost-8.0.28.tar.gz
-cd ./mysql-8.0.28
-mkdir -p ./_build
-cd ./_build
-cmake .. -DDOWNLOAD_BOOST=1 -DWITH_BOOST=./
-make
+mkdir -p ./deps
+cd ./deps
+git clone git@github.com:xander-jp/trilogy.git
 ```
 
-### with custom openssl
+```
+apt-get install libssl-dev
+```
+
++ openssl is required (used by trilogy)
++ other location of trilogy : `-DTRILOGY_SRC_DIR=...` (cmake), `TRILOGY_SRC_DIR=...` (dataplane make)
++ other location of openssl : `-DOPENSSL_DIR=...` (cmake)
+
+### build order
+
+|no| module | notes |
+|---|---|---|
+|1|[binlog](./binlog/README.md)| `make install` puts `libbinlog.a` (includes trilogy objects) into `/usr/local/lib` |
+|2|[ctrlplane](./ctrlplane/README.md)| trilogy sources are built into the binaries |
+|3|[tools](./tools/README.md)| trilogy sources are built into `mixi-pgw-db`, radius / diameter link `libbinlog.a` |
+|4|[dataplane](./dataplane/README.md)| links `libbinlog.a`, and uses headers in `deps/trilogy/inc` |
+
+### database user
+
+Connections are without ssl, so that every database user of these modules (queries and replication)
+must be identified with `mysql_native_password`.
+A user identified with `caching_sha2_password` (default of mysql 8.x) can not connect.
 
 ```
-cmake .. -DDOWNLOAD_BOOST=1 -DWITH_BOOST=./ -DWITH_SSL=/usr/local/opt/openssl@1.1
+mysql> CREATE USER 'mixipgw'@'%' IDENTIFIED WITH mysql_native_password BY '...';
 ```
 
 
@@ -136,16 +157,20 @@ igb_uio
 Prepare replication master database as follows.
 
 ```
-docker pull mysql
-docker run --name mysql -e MYSQL_ROOT_PASSWORD=develop -d -p 3306:3306 mysql
+docker pull mysql:8.0
+docker run --name mysql -e MYSQL_ROOT_PASSWORD=develop -d -p 3306:3306 mysql:8.0
 docker exec -it mysql bash
 
 mysql -u root -p
 
 mysql> CREATE DATABASE mixi_pgw;
-mysql> CREATE USER 'root'@'127.0.0.1' IDENTIFIED BY 'develop'
+mysql> CREATE USER 'root'@'127.0.0.1' IDENTIFIED WITH mysql_native_password BY 'develop'
+mysql> ALTER USER 'root'@'%' IDENTIFIED WITH mysql_native_password BY 'develop';
 mysql> use mixi_pgw;
 ```
+
+> `mysql_native_password` is required (see [database user](#database-user)).
+> It is disabled by default in mysql 8.4, and removed in mysql 9.x, so use a mysql 8.0 image.
 
 ### mixi_pgw database connection
 

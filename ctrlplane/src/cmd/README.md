@@ -20,14 +20,21 @@
 
 + pthread
 + libevent
-+ trilogy (xander-jp/trilogy, placed at deps/trilogy : built into the binary)
-+ openssl
++ trilogy (mysql protocol)
++ openssl (used by trilogy)
 
 ```
 apt-get install libssl-dev
 apt-get install libevent-dev
 apt-get install libgtest-dev
 ```
+
+[trilogy](https://github.com/xander-jp/trilogy) must be placed at `deps/trilogy` (see [top README](../../../README.md#dependencies)).
+Its sources are built into the binary; mysql sources and `libmysqlclient` are not required.
+
++ `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
++ `-DOPENSSL_DIR=...` : path of openssl (when it is not in the default search path)
++ database user must be identified with `mysql_native_password` (connection is without ssl)
 
 ## Compile/Link
 

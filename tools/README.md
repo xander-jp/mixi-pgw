@@ -79,6 +79,16 @@ apt install -y libevent-dev
 apt install -y libssl-dev
 ```
 
+### trilogy, binlog
+
+[trilogy](https://github.com/xander-jp/trilogy) must be placed at `deps/trilogy` (see [top README](../README.md#dependencies)).
+Its sources are built into `mixi-pgw-db`; mysql sources and `libmysqlclient` are not required.
+
++ `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
++ `-DOPENSSL_DIR=...` : path of openssl (when it is not in the default search path)
++ database user must be identified with `mysql_native_password` (connection is without ssl)
++ `mod_radius`, `mod_diameter` link `/usr/local/lib/libbinlog.a` : build and install [binlog](../binlog/README.md) first
+
 ### setup netmap
 
 ```

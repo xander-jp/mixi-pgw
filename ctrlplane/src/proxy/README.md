@@ -47,11 +47,21 @@ mixi-pgw-ctrl-plane-proxy is layer4-based GTPU/GTPC LoadBalancer,
 
 + googletest
 + libevent
++ trilogy (mysql protocol)
++ openssl (used by trilogy)
 
 ```
 apt-get install libevent-dev
 apt-get install libgtest-dev
+apt-get install libssl-dev
 ```
+
+[trilogy](https://github.com/xander-jp/trilogy) must be placed at `deps/trilogy` (see [top README](../../../README.md#dependencies)).
+Its sources are built into the binary; mysql sources and `libmysqlclient` are not required.
+
++ `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
++ `-DOPENSSL_DIR=...` : path of openssl (when it is not in the default search path)
++ database user must be identified with `mysql_native_password` (connection is without ssl)
 
 ## Compile/Link
 
