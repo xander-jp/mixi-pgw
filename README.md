@@ -101,6 +101,9 @@ apt-get install libssl-dev
 |3|[tools](./tools/README.md)| trilogy sources are built into `mixi-pgw-db`, radius / diameter link `libbinlog.a` |
 |4|[dataplane](./dataplane/README.md)| links `libbinlog.a`, and uses headers in `deps/trilogy/inc` |
 
+> `libbinlog.a` is built from `./binlog` of this repository (`lib_main.cc` and trilogy sources only).
+> It does not contain mysql sources.
+
 ### database user
 
 Connections are without ssl, so that every database user of these modules (queries and replication)
