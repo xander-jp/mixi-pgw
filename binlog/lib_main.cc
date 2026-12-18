@@ -11,7 +11,7 @@
 #include <vector>
 #include <stdexcept>
 
-// binlog protocol client : trilogy (no mysql sources/libraries are required)
+// binlog protocol client : trilogy
 extern "C" {
 #include "trilogy.h"
 }

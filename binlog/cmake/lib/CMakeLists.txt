@@ -7,7 +7,7 @@ SET(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -DDEBUG=true -DNDEBUG=1 -std=gnu99")
 SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O0 -g -DDEBUG=true -DNDEBUG=1")
 SET(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# binlog protocol client : trilogy (no mysql sources/libraries are required)
+# binlog protocol client : trilogy
 IF(NOT TRILOGY_SRC_DIR)
     SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../../../deps/trilogy/")
 ENDIF()

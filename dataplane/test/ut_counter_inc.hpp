@@ -56,7 +56,7 @@
 #include <typeinfo>
 #include <string>
 #include <map>
-// mysql protocol : trilogy (mysql sources / mysql client libraries are not required)
+// mysql protocol : trilogy
 extern "C" {
 #include "trilogy.h"
 }

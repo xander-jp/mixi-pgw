@@ -87,7 +87,6 @@ asynchronous notification mechanisms.
 + [trilogy](https://github.com/xander-jp/trilogy) headers : `deps/trilogy/inc` (see [top README](../README.md#dependencies))
 + openssl (used by trilogy)
 
-mysql sources, `libmysqlclient` and `mysql.h` are not required.
 Database user must be identified with `mysql_native_password` (connection is without ssl).
 
 ## compile/link

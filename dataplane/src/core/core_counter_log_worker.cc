@@ -22,7 +22,7 @@
 #endif
 #include "../../inc/core.hpp"
 #include "mixi_pgw_data_plane_def.hpp"
-// mysql protocol : trilogy (mysql sources / mysql client libraries are not required)
+// mysql protocol : trilogy
 extern "C" {
 #include "trilogy.h"
 }

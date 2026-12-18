@@ -3,7 +3,7 @@
 //
 #include "lib_db/mysql.hpp"
 #include "lib/logger.hpp"
-// mysql protocol : trilogy (mysql sources / mysql client libraries are not required)
+// mysql protocol : trilogy
 extern "C" {
 #include "trilogy.h"
 }

@@ -66,7 +66,6 @@ mixi-pgw is Packet Data Network Gateway implementation(open source 4G/ 3GPP)
 
 ## dependencies
 
-mysql sources (mysql-8.0.28), `libmysqlclient` and `mysql.h` are not required.
 All modules talk mysql protocol (queries and binlog) with [trilogy](https://github.com/xander-jp/trilogy) (with binlog patch).
 
 ### trilogy
@@ -102,7 +101,6 @@ apt-get install libssl-dev
 |4|[dataplane](./dataplane/README.md)| links `libbinlog.a`, and uses headers in `deps/trilogy/inc` |
 
 > `libbinlog.a` is built from `./binlog` of this repository (`lib_main.cc` and trilogy sources only).
-> It does not contain mysql sources.
 
 ### database user
 

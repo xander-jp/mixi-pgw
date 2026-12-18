@@ -44,7 +44,7 @@ INCLUDE_DIRECTORIES("../../inc/")
 INCLUDE_DIRECTORIES("../proxy/")
 INCLUDE_DIRECTORIES("/usr/local/include/")
 
-# database : trilogy (mysql sources / mysql client libraries are not required)
+# database : trilogy
 IF(NOT TRILOGY_SRC_DIR)
     SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../../../deps/trilogy/")
 ENDIF()

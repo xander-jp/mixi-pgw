@@ -3,7 +3,7 @@ SET(PRJ mixi-pgw-cplane)
 PROJECT(${PRJ})
 ADD_DEFINITIONS(-DVERSION="1.00")
 
-# database : trilogy (mysql sources / mysql client libraries are not required)
+# database : trilogy
 IF(NOT TRILOGY_SRC_DIR)
     SET(TRILOGY_SRC_DIR "${CMAKE_SOURCE_DIR}/../deps/trilogy/")
 ENDIF()

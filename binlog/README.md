@@ -17,7 +17,6 @@
 binlog-read is sample implementation about binlog slave application(mysql)
 
 + Use [trilogy](https://github.com/xander-jp/trilogy) (with binlog patch) for binlog protocol
-+ mysql sources and mysql client libraries are not required
 
 > Please use at your own risk.
 

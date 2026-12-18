@@ -82,7 +82,7 @@ apt install -y libssl-dev
 ### trilogy, binlog
 
 [trilogy](https://github.com/xander-jp/trilogy) must be placed at `deps/trilogy` (see [top README](../README.md#dependencies)).
-Its sources are built into `mixi-pgw-db`; mysql sources and `libmysqlclient` are not required.
+Its sources are built into `mixi-pgw-db`.
 
 + `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
 + `-DOPENSSL_DIR=...` : path of openssl (when it is not in the default search path)

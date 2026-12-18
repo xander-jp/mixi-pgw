@@ -57,7 +57,7 @@ apt-get install libssl-dev
 ```
 
 [trilogy](https://github.com/xander-jp/trilogy) must be placed at `deps/trilogy` (see [top README](../../../README.md#dependencies)).
-Its sources are built into the binary; mysql sources and `libmysqlclient` are not required.
+Its sources are built into the binary.
 
 + `-DTRILOGY_SRC_DIR=...` : path of trilogy (default: `deps/trilogy`)
 + `-DOPENSSL_DIR=...` : path of openssl (when it is not in the default search path)
